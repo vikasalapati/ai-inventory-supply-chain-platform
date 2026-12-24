@@ -52,8 +52,8 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 
 | Milestone | Focus | Status |
 | :-: | :--- | :--- |
-| 0 | Foundations, Tooling & Local Docker Infrastructure | In Progress |
-| 1 | Backend Core MVP (Spring Boot + PostgreSQL + Flyway) | Pending |
+| 0 | Foundations, Tooling & Local Docker Infrastructure | Done |
+| 1 | Backend Core MVP (Spring Boot + PostgreSQL + Flyway) | Done |
 | 2 | Frontend Core MVP (React + TypeScript) | Pending |
 | 3 | Auth, RBAC & Audit Logging | Pending |
 | 4 | Inventory Ledger, Concurrency Safety & Purchase Orders | Pending |

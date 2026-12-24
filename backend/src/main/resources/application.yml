@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: inventory-api
+
+  # Loads root .env automatically during local runs (optional so Docker/AWS env vars work too).
+  config:
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
+
+  # Default profile for local learning; AWS deploys set SPRING_PROFILES_ACTIVE=prod.
+  profiles:
+    default: dev
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:inventory_db}
+    username: ${POSTGRES_USER:inventory_app}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  jpa:
+    # GOLDEN RULE: Flyway owns schema changes; Hibernate ONLY validates that entities match tables.
+    hibernate:
+      ddl-auto: validate
+    # Prevents hidden lazy-loading SQL queries during HTTP JSON serialization (classic N+1 trap).
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+
+  jackson:
+    serialization:
+      # Serialize Instant/LocalDate as clean ISO-8601 strings instead of epoch numbers.
+      write-dates-as-timestamps: false
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-no-trace}] %logger{36} - %msg%n"

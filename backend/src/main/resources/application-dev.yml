@@ -1,0 +1,22 @@
+spring:
+  flyway:
+    # In local dev only, also run repeatable sample-data scripts under db/dev-seed.
+    # Production never loads demo seed records!
+    locations: classpath:db/migration,classpath:db/dev-seed
+
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
