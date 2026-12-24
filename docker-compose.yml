@@ -1,0 +1,67 @@
+name: ai-inventory-platform
+
+# ==============================================================================
+# Milestone 0: Local Infrastructure (PostgreSQL + Redis)
+# Spring Boot, FastAPI, and React will be added as containerized services later
+# (Milestone 7), while we run them directly during Milestones 1-6 for fast
+# learning and easy debugging.
+# ==============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: inv-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # Bind to 127.0.0.1 (localhost only) so no other device on your Wi-Fi
+      # can reach your local database.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - inventory_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: inv-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    environment:
+      # Lets redis-cli inside the healthcheck authenticate without passing -a
+      # on the command line (avoids exposing the password in process listings).
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - inventory_net
+
+volumes:
+  postgres_data:
+    name: inv_postgres_data
+  redis_data:
+    name: inv_redis_data
+
+networks:
+  inventory_net:
+    name: inv_network
+    driver: bridge
