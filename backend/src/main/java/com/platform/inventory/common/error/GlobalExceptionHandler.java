@@ -11,6 +11,7 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -64,6 +65,17 @@ public class GlobalExceptionHandler {
                 "data-conflict",
                 "Data Integrity Conflict",
                 "The request conflicts with an existing record or database constraint.",
+                request
+        );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return buildProblem(
+                HttpStatus.FORBIDDEN,
+                "forbidden",
+                "Access Denied",
+                "Your role does not have permission to perform this action.",
                 request
         );
     }

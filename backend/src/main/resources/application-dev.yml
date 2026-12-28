@@ -16,6 +16,9 @@ management:
       show-details: always
 
 app:
+  auth:
+    cookie-secure: false
+    dev-seed-password: ${DEV_SEED_PASSWORD:ChainPulseDev#2026}
   cors:
     allowed-origins:
       - http://localhost:5173

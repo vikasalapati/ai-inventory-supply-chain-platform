@@ -1,5 +1,6 @@
 package com.platform.inventory.catalog;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.ProductDto.CreateProductRequest;
 import com.platform.inventory.catalog.ProductDto.ProductResponse;
 import com.platform.inventory.catalog.ProductDto.UpdateProductRequest;
@@ -30,10 +31,15 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
+    private final AuditService auditService;
 
-    public ProductService(ProductRepository productRepository, CategoryService categoryService) {
+    public ProductService(
+            ProductRepository productRepository,
+            CategoryService categoryService,
+            AuditService auditService) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
+        this.auditService = auditService;
     }
 
     public PageResponse<ProductResponse> list(
@@ -80,7 +86,10 @@ public class ProductService {
     public ProductResponse getById(UUID id) {
         Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", id));
-        return ProductResponse.from(product);
+        ProductResponse before = ProductResponse.from(product);
+        ProductResponse after = ProductResponse.from(product);
+        auditService.record("PRODUCT_UPDATED", "PRODUCT", id, before, after);
+        return after;
     }
 
     public Product getEntityOrThrow(UUID id) {
@@ -110,13 +119,16 @@ public class ProductService {
                 request.safetyStock(),
                 request.defaultReorderQty()
         );
-        return ProductResponse.from(productRepository.save(product));
+        ProductResponse saved = ProductResponse.from(productRepository.save(product));
+        auditService.record("PRODUCT_CREATED", "PRODUCT", saved.id(), null, saved);
+        return saved;
     }
 
     @Transactional
     public ProductResponse update(UUID id, UpdateProductRequest request) {
         Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        ProductResponse before = ProductResponse.from(product);
 
         if (request.name() != null && !request.name().isBlank()) {
             product.setName(request.name().trim());
@@ -145,6 +157,8 @@ public class ProductService {
         if (request.active() != null) {
             product.setActive(request.active());
         }
-        return ProductResponse.from(product);
+        ProductResponse after = ProductResponse.from(product);
+        auditService.record("PRODUCT_UPDATED", "PRODUCT", id, before, after);
+        return after;
     }
 }

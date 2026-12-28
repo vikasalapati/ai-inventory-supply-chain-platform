@@ -1,5 +1,6 @@
 package com.platform.inventory.procurement;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.Product;
 import com.platform.inventory.catalog.ProductService;
 import com.platform.inventory.common.error.ConflictException;
@@ -22,14 +23,17 @@ public class SupplierService {
     private final SupplierRepository supplierRepository;
     private final ProductSupplierRepository productSupplierRepository;
     private final ProductService productService;
+    private final AuditService auditService;
 
     public SupplierService(
             SupplierRepository supplierRepository,
             ProductSupplierRepository productSupplierRepository,
-            ProductService productService) {
+            ProductService productService,
+            AuditService auditService) {
         this.supplierRepository = supplierRepository;
         this.productSupplierRepository = productSupplierRepository;
         this.productService = productService;
+        this.auditService = auditService;
     }
 
     public List<SupplierResponse> list(Boolean active) {
@@ -73,12 +77,15 @@ public class SupplierService {
                 request.phone() != null ? request.phone().trim() : null,
                 request.defaultLeadTimeDays()
         );
-        return SupplierResponse.from(supplierRepository.save(supplier));
+        SupplierResponse saved = SupplierResponse.from(supplierRepository.save(supplier));
+        auditService.record("SUPPLIER_CREATED", "SUPPLIER", saved.id(), null, saved);
+        return saved;
     }
 
     @Transactional
     public SupplierResponse update(UUID id, UpdateSupplierRequest request) {
         Supplier supplier = getEntityOrThrow(id);
+        SupplierResponse before = SupplierResponse.from(supplier);
         if (request.name() != null && !request.name().isBlank()) {
             supplier.setName(request.name().trim());
         }
@@ -94,7 +101,9 @@ public class SupplierService {
         if (request.active() != null) {
             supplier.setActive(request.active());
         }
-        return SupplierResponse.from(supplier);
+        SupplierResponse after = SupplierResponse.from(supplier);
+        auditService.record("SUPPLIER_UPDATED", "SUPPLIER", id, before, after);
+        return after;
     }
 
     /**
@@ -123,6 +132,8 @@ public class SupplierService {
                         request.preferred()
                 )));
 
-        return ProductSupplierResponse.from(link);
+        ProductSupplierResponse response = ProductSupplierResponse.from(link);
+        auditService.record("SUPPLIER_PRODUCT_LINKED", "SUPPLIER", supplierId, null, response);
+        return response;
     }
 }

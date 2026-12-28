@@ -12,6 +12,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,7 @@ public class SupplierController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Create a supplier")
     public ResponseEntity<SupplierResponse> create(@Valid @RequestBody CreateSupplierRequest request) {
         SupplierResponse created = supplierService.create(request);
@@ -58,6 +60,7 @@ public class SupplierController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Update or deactivate a supplier")
     public SupplierResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateSupplierRequest request) {
         return supplierService.update(id, request);
@@ -70,6 +73,7 @@ public class SupplierController {
     }
 
     @PutMapping("/{id}/products")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Link or update purchasing terms between a supplier and a SKU")
     public ProductSupplierResponse linkProduct(
             @PathVariable UUID id,

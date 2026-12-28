@@ -13,6 +13,8 @@ import { ErrorBanner } from '@/components/ErrorBanner';
 import { TableSkeleton } from '@/components/LoadingSkeleton';
 import { Modal } from '@/components/Modal';
 import { Pagination } from '@/components/Pagination';
+import { useToast } from '@/components/Toast';
+import { useAuth } from '@/features/auth/AuthContext';
 import { formatCurrency } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useCategories, useCreateProduct, useProducts, useUpdateProduct } from './api';
@@ -43,6 +45,10 @@ const productSchema = z.object({
 type ProductFormValues = z.infer<typeof productSchema>;
 
 export function ProductsPage() {
+  const { hasAnyRole } = useAuth();
+  const { showSuccess } = useToast();
+  const canEdit = hasAnyRole('ADMIN', 'PROCUREMENT');
+
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebouncedValue(searchInput, 300);
   const [categoryId, setCategoryId] = useState('');
@@ -128,7 +134,7 @@ export function ProductsPage() {
     setSubmitError(null);
     try {
       if (editing) {
-        await updateMutation.mutateAsync({
+        const updated = await updateMutation.mutateAsync({
           id: editing.id,
           input: {
             name: values.name,
@@ -141,11 +147,20 @@ export function ProductsPage() {
             defaultReorderQty: values.defaultReorderQty,
           },
         });
+        showSuccess(`Updated ${updated.sku}`);
       } else {
-        await createMutation.mutateAsync({
+        const created = await createMutation.mutateAsync({
           ...values,
           description: values.description || null,
         });
+        // Jump to page 1 sorted by recently updated so the new SKU is immediately visible!
+        setSearchInput('');
+        setCategoryId('');
+        setStatusFilter('all');
+        setSortBy('updatedAt');
+        setDirection('desc');
+        setPage(0);
+        showSuccess(`Created ${created.sku} — ${created.name}`);
       }
       setModalOpen(false);
     } catch (err) {
@@ -167,10 +182,14 @@ export function ProductsPage() {
             Manage catalog pricing, safety stock thresholds, and soft archiving.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Add Product
-        </Button>
+        {canEdit ? (
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Add Product
+          </Button>
+        ) : (
+          <Badge variant="neutral">Read-only role</Badge>
+        )}
       </div>
 
       <Card>
@@ -254,7 +273,7 @@ export function ProductsPage() {
             icon={<Package className="h-6 w-6" />}
             title="No matching products"
             description="Adjust your search/filters or add a new SKU to the catalog."
-            action={<Button onClick={openCreate}>Add Product</Button>}
+            action={canEdit ? <Button onClick={openCreate}>Add Product</Button> : undefined}
           />
         )}
 
@@ -270,7 +289,7 @@ export function ProductsPage() {
                     <th className="px-5 py-3 text-right">Selling Price</th>
                     <th className="px-5 py-3 text-right">Safety Stock</th>
                     <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Actions</th>
+                    {canEdit && <th className="px-5 py-3 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -300,35 +319,40 @@ export function ProductsPage() {
                           {product.active ? 'Active' : 'Archived'}
                         </Badge>
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(product)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={updateMutation.isPending}
-                          onClick={() =>
-                            updateMutation.mutate({
-                              id: product.id,
-                              input: { active: !product.active },
-                            })
-                          }
-                        >
-                          {product.active ? (
-                            <>
-                              <Archive className="h-3.5 w-3.5" />
-                              Archive
-                            </>
-                          ) : (
-                            <>
-                              <ArchiveRestore className="h-3.5 w-3.5" />
-                              Restore
-                            </>
-                          )}
-                        </Button>
-                      </td>
+                      {canEdit && (
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(product)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={updateMutation.isPending}
+                            onClick={async () => {
+                              const updated = await updateMutation.mutateAsync({
+                                id: product.id,
+                                input: { active: !product.active },
+                              });
+                              showSuccess(
+                                `${updated.active ? 'Restored' : 'Archived'} ${updated.sku}`,
+                              );
+                            }}
+                          >
+                            {product.active ? (
+                              <>
+                                <Archive className="h-3.5 w-3.5" />
+                                Archive
+                              </>
+                            ) : (
+                              <>
+                                <ArchiveRestore className="h-3.5 w-3.5" />
+                                Restore
+                              </>
+                            )}
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

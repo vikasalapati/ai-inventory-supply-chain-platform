@@ -12,6 +12,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { TableSkeleton } from '@/components/LoadingSkeleton';
 import { Modal } from '@/components/Modal';
+import { useToast } from '@/components/Toast';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useCreateWarehouse, useUpdateWarehouse, useWarehouses } from './api';
 
 const warehouseSchema = z.object({
@@ -30,6 +32,10 @@ const warehouseSchema = z.object({
 type WarehouseFormValues = z.infer<typeof warehouseSchema>;
 
 export function WarehousesPage() {
+  const { hasAnyRole } = useAuth();
+  const { showSuccess } = useToast();
+  const canEdit = hasAnyRole('ADMIN');
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Warehouse | null>(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -73,7 +79,7 @@ export function WarehousesPage() {
     setSubmitError(null);
     try {
       if (editing) {
-        await updateMutation.mutateAsync({
+        const updated = await updateMutation.mutateAsync({
           id: editing.id,
           input: {
             name: values.name,
@@ -82,8 +88,10 @@ export function WarehousesPage() {
             timezone: values.timezone,
           },
         });
+        showSuccess(`Updated ${updated.code}`);
       } else {
-        await createMutation.mutateAsync(values);
+        const created = await createMutation.mutateAsync(values);
+        showSuccess(`Created ${created.code} — ${created.name}`);
       }
       setModalOpen(false);
     } catch (err) {
@@ -105,10 +113,14 @@ export function WarehousesPage() {
             Manage fulfillment centers and regional depots with IANA timezones.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Add Warehouse
-        </Button>
+        {canEdit ? (
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Add Warehouse
+          </Button>
+        ) : (
+          <Badge variant="neutral">Admin required to edit</Badge>
+        )}
       </div>
 
       {warehousesQuery.isError && (
@@ -158,20 +170,28 @@ export function WarehousesPage() {
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                <Button variant="ghost" size="sm" onClick={() => openEdit(wh)}>
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={updateMutation.isPending}
-                  onClick={() => updateMutation.mutate({ id: wh.id, input: { active: !wh.active } })}
-                >
-                  {wh.active ? 'Deactivate' : 'Activate'}
-                </Button>
-              </div>
+              {canEdit && (
+                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(wh)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={updateMutation.isPending}
+                    onClick={async () => {
+                      const updated = await updateMutation.mutateAsync({
+                        id: wh.id,
+                        input: { active: !wh.active },
+                      });
+                      showSuccess(`${updated.active ? 'Activated' : 'Deactivated'} ${updated.code}`);
+                    }}
+                  >
+                    {wh.active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </div>
+              )}
             </Card>
           ))}
         </div>

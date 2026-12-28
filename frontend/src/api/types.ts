@@ -161,3 +161,53 @@ export interface ProblemDetailPayload {
   traceId?: string;
   errors?: Record<string, string>;
 }
+
+export type RoleName = 'ADMIN' | 'WAREHOUSE_MANAGER' | 'PROCUREMENT' | 'ANALYST';
+
+export interface UserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  active: boolean;
+  roles: RoleName[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthTokenResponse {
+  accessToken: string;
+  expiresInSeconds: number;
+  user: UserSummary;
+}
+
+export interface RoleOption {
+  id: string;
+  name: RoleName;
+  description: string | null;
+}
+
+export interface CreateUserInput {
+  email: string;
+  fullName: string;
+  password: string;
+  roles: RoleName[];
+}
+
+export interface UpdateUserInput {
+  fullName?: string;
+  active?: boolean;
+  roles?: RoleName[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  beforeState: Record<string, unknown> | null;
+  afterState: Record<string, unknown> | null;
+  traceId: string | null;
+  createdAt: string;
+}

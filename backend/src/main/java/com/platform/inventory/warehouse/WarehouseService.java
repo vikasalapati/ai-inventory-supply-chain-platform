@@ -1,5 +1,6 @@
 package com.platform.inventory.warehouse;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.error.ConflictException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
@@ -19,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
+    private final AuditService auditService;
 
-    public WarehouseService(WarehouseRepository warehouseRepository) {
+    public WarehouseService(WarehouseRepository warehouseRepository, AuditService auditService) {
         this.warehouseRepository = warehouseRepository;
+        this.auditService = auditService;
     }
 
     public List<WarehouseResponse> list(Boolean active) {
@@ -58,12 +61,15 @@ public class WarehouseService {
                 request.country().trim(),
                 timezone
         );
-        return WarehouseResponse.from(warehouseRepository.save(warehouse));
+        WarehouseResponse saved = WarehouseResponse.from(warehouseRepository.save(warehouse));
+        auditService.record("WAREHOUSE_CREATED", "WAREHOUSE", saved.id(), null, saved);
+        return saved;
     }
 
     @Transactional
     public WarehouseResponse update(UUID id, UpdateWarehouseRequest request) {
         Warehouse warehouse = getEntityOrThrow(id);
+        WarehouseResponse before = WarehouseResponse.from(warehouse);
         if (request.name() != null && !request.name().isBlank()) {
             warehouse.setName(request.name().trim());
         }
@@ -79,7 +85,9 @@ public class WarehouseService {
         if (request.active() != null) {
             warehouse.setActive(request.active());
         }
-        return WarehouseResponse.from(warehouse);
+        WarehouseResponse after = WarehouseResponse.from(warehouse);
+        auditService.record("WAREHOUSE_UPDATED", "WAREHOUSE", id, before, after);
+        return after;
     }
 
     private String validateTimezone(String timezone) {

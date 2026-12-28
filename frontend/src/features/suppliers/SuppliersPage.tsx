@@ -12,6 +12,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { TableSkeleton } from '@/components/LoadingSkeleton';
 import { Modal } from '@/components/Modal';
+import { useToast } from '@/components/Toast';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useProducts } from '@/features/products/api';
 import { formatCurrency } from '@/lib/format';
 import {
@@ -55,6 +57,10 @@ type SupplierFormValues = z.infer<typeof supplierSchema>;
 type LinkFormValues = z.infer<typeof linkSchema>;
 
 export function SuppliersPage() {
+  const { hasAnyRole } = useAuth();
+  const { showSuccess } = useToast();
+  const canEdit = hasAnyRole('ADMIN', 'PROCUREMENT');
+
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -99,6 +105,7 @@ export function SuppliersPage() {
       setSelectedSupplierId(created.id);
       setCreateOpen(false);
       supplierForm.reset();
+      showSuccess(`Created supplier ${created.code}`);
     } catch (err) {
       if (err instanceof ApiError) {
         for (const [field, msg] of Object.entries(err.fieldErrors)) {
@@ -115,8 +122,9 @@ export function SuppliersPage() {
     if (!activeSupplier) return;
     setFormError(null);
     try {
-      await linkProduct.mutateAsync({ supplierId: activeSupplier.id, input: values });
+      const linked = await linkProduct.mutateAsync({ supplierId: activeSupplier.id, input: values });
       setLinkOpen(false);
+      showSuccess(`Saved terms for ${linked.sku} → ${linked.supplierCode}`);
     } catch (err) {
       setFormError(err);
     }
@@ -131,22 +139,26 @@ export function SuppliersPage() {
             Manage vendor directory, lead times, and SKU purchasing terms.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setFormError(null);
-            supplierForm.reset({
-              code: '',
-              name: '',
-              contactEmail: '',
-              phone: '',
-              defaultLeadTimeDays: 7,
-            });
-            setCreateOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          Add Supplier
-        </Button>
+        {canEdit ? (
+          <Button
+            onClick={() => {
+              setFormError(null);
+              supplierForm.reset({
+                code: '',
+                name: '',
+                contactEmail: '',
+                phone: '',
+                defaultLeadTimeDays: 7,
+              });
+              setCreateOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add Supplier
+          </Button>
+        ) : (
+          <Badge variant="neutral">Read-only role</Badge>
+        )}
       </div>
 
       {suppliersQuery.isError && (
@@ -225,24 +237,26 @@ export function SuppliersPage() {
                   Lead time and unit cost per linked product (`PUT /api/v1/suppliers/&#123;id&#125;/products`).
                 </p>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setFormError(null);
-                  linkForm.reset({
-                    productId: allProductsQuery.data?.items[0]?.id ?? '',
-                    supplierUnitCost: allProductsQuery.data?.items[0]?.unitCost ?? 0,
-                    leadTimeDays: activeSupplier?.defaultLeadTimeDays ?? 7,
-                    minOrderQty: 10,
-                    preferred: true,
-                  });
-                  setLinkOpen(true);
-                }}
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                Link SKU
-              </Button>
+              {canEdit && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setFormError(null);
+                    linkForm.reset({
+                      productId: allProductsQuery.data?.items[0]?.id ?? '',
+                      supplierUnitCost: allProductsQuery.data?.items[0]?.unitCost ?? 0,
+                      leadTimeDays: activeSupplier?.defaultLeadTimeDays ?? 7,
+                      minOrderQty: 10,
+                      preferred: true,
+                    });
+                    setLinkOpen(true);
+                  }}
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Link SKU
+                </Button>
+              )}
             </div>
 
             {supplierProductsQuery.isLoading && <TableSkeleton rows={3} columns={4} />}

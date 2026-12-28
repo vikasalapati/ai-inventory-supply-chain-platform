@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.warehouse.WarehouseDto.CreateWarehouseRequest;
 import com.platform.inventory.warehouse.WarehouseDto.WarehouseResponse;
@@ -19,6 +20,9 @@ class WarehouseServiceTest {
 
     @Mock
     private WarehouseRepository warehouseRepository;
+
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private WarehouseService warehouseService;

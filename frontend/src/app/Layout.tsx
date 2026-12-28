@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Boxes,
   Building2,
+  FileText,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   Truck,
+  Users,
   X,
 } from 'lucide-react';
+import { Badge } from '@/components/Badge';
+import { Button } from '@/components/Button';
+import { useAuth } from '@/features/auth/AuthContext';
 import { cn } from '@/lib/format';
 
 const navItems = [
@@ -19,8 +25,21 @@ const navItems = [
   { to: '/suppliers', label: 'Suppliers', icon: Truck },
 ];
 
+const adminItems = [
+  { to: '/users', label: 'Users & Roles', icon: Users },
+  { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
+];
+
 export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user, hasAnyRole, logout } = useAuth();
+  const navigate = useNavigate();
+  const isAdmin = hasAnyRole('ADMIN');
+
+  async function handleLogout() {
+    await logout();
+    navigate('/login', { replace: true });
+  }
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -34,7 +53,7 @@ export function Layout() {
         </div>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-4">
+      <nav aria-label="Primary navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -54,27 +73,64 @@ export function Layout() {
             {label}
           </NavLink>
         ))}
+
+        {isAdmin && (
+          <div className="pt-4">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              Administration
+            </p>
+            <div className="space-y-1">
+              {adminItems.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-brand-50 text-brand-700'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                    )
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {label}
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        )}
       </nav>
 
-      <div className="border-t border-slate-200 p-4">
-        <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-inset ring-slate-200">
-          <p className="font-semibold text-slate-800">Milestone 2 · Core UI</p>
-          <p className="mt-0.5 leading-relaxed">
-            Connected live to Spring Boot API. Auth &amp; RBAC arrive in Milestone 3.
-          </p>
-        </div>
+      <div className="border-t border-slate-200 p-4 space-y-3">
+        {user && (
+          <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200">
+            <p className="truncate text-sm font-semibold text-slate-900">{user.fullName}</p>
+            <p className="truncate font-mono text-[11px] text-slate-500">{user.email}</p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {user.roles.map((r) => (
+                <Badge key={r} variant={r === 'ADMIN' ? 'brand' : 'neutral'}>
+                  {r}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+        <Button variant="secondary" size="sm" onClick={handleLogout} className="w-full">
+          <LogOut className="h-3.5 w-3.5" />
+          Sign out
+        </Button>
       </div>
     </div>
   );
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
-      {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div
@@ -96,7 +152,6 @@ export function Layout() {
         </div>
       )}
 
-      {/* Main content area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
@@ -114,7 +169,7 @@ export function Layout() {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Local Dev Mode
+            JWT + RBAC Active
           </span>
         </header>
 

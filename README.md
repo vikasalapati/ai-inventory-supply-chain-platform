@@ -55,7 +55,7 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 | 0 | Foundations, Tooling & Local Docker Infrastructure | Done |
 | 1 | Backend Core MVP (Spring Boot + PostgreSQL + Flyway) | Done |
 | 2 | Frontend Core MVP (React + TypeScript) | Done |
-| 3 | Auth, RBAC & Audit Logging | Pending |
+| 3 | Auth, RBAC & Audit Logging | Done |
 | 4 | Inventory Ledger, Concurrency Safety & Purchase Orders | Pending |
 | 5 | Dashboard, Analytics & Redis Caching | Pending |
 | 6 | AI Forecasting & Anomaly Service (Python + FastAPI) | Pending |

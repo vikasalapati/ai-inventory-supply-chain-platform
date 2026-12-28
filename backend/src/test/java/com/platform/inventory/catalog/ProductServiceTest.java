@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.ProductDto.CreateProductRequest;
 import com.platform.inventory.catalog.ProductDto.ProductResponse;
 import com.platform.inventory.common.error.ConflictException;
@@ -28,6 +29,9 @@ class ProductServiceTest {
 
     @Mock
     private CategoryService categoryService;
+
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private ProductService productService;

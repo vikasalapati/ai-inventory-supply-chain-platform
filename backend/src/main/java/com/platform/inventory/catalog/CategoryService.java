@@ -1,5 +1,6 @@
 package com.platform.inventory.catalog;
 
+import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.CategoryDto.CategoryResponse;
 import com.platform.inventory.catalog.CategoryDto.CreateCategoryRequest;
 import com.platform.inventory.common.error.ConflictException;
@@ -14,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final AuditService auditService;
 
-    public CategoryService(CategoryRepository categoryRepository) {
+    public CategoryService(CategoryRepository categoryRepository, AuditService auditService) {
         this.categoryRepository = categoryRepository;
+        this.auditService = auditService;
     }
 
     public List<CategoryResponse> listAll() {
@@ -43,6 +46,8 @@ public class CategoryService {
         }
         Category parent = request.parentId() != null ? getEntityOrThrow(request.parentId()) : null;
         Category saved = categoryRepository.save(new Category(trimmedName, parent));
-        return CategoryResponse.from(saved);
+        CategoryResponse response = CategoryResponse.from(saved);
+        auditService.record("CATEGORY_CREATED", "CATEGORY", response.id(), null, response);
+        return response;
     }
 }
