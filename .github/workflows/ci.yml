@@ -29,6 +29,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Ensure Maven wrapper is executable
+        run: chmod +x mvnw
 
       - name: Run unit & Testcontainers integration tests
         run: ./mvnw -B test

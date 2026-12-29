@@ -6,7 +6,7 @@ WORKDIR /build
 
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 
 COPY src src
 RUN ./mvnw -B -DskipTests -q package
