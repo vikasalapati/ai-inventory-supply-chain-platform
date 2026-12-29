@@ -379,3 +379,55 @@ export interface DashboardSummary {
   dataSource: 'CACHE' | 'DATABASE';
   queryTimeMs: number;
 }
+
+export interface ForecastHistoryPoint {
+  date: string;
+  quantity: number;
+}
+
+export interface ForecastPoint {
+  date: string;
+  predictedQty: number;
+  lowerBound: number;
+  upperBound: number;
+}
+
+export interface ForecastResponse {
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  horizonDays: number;
+  currentAvailableQty: number;
+  currentSafetyStock: number;
+  recommendedSafetyStock: number;
+  recommendedReorderPoint: number;
+  daysOfSupplyRemaining: number | null;
+  modelName: string;
+  modelVersion: string;
+  confidenceLevel: 'LOW' | 'MEDIUM' | 'HIGH';
+  mae: number | null;
+  source: 'LIVE_AI' | 'CACHE' | 'DB' | 'FALLBACK_DB' | 'FALLBACK_BASELINE';
+  stale: boolean;
+  notes: string | null;
+  generatedAt: string;
+  recentHistory: ForecastHistoryPoint[];
+  points: ForecastPoint[];
+}
+
+export interface DemandAnomaly {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  anomalyDate: string;
+  actualQty: number;
+  expectedQty: number;
+  score: number;
+  severity: 'MEDIUM' | 'HIGH';
+  explanation: string;
+  detectedAt: string;
+}

@@ -31,6 +31,9 @@ const PurchaseOrdersPage = lazy(() =>
 const SalesPage = lazy(() =>
   import('@/features/sales/SalesPage').then((m) => ({ default: m.SalesPage })),
 );
+const ForecastsPage = lazy(() =>
+  import('@/features/forecasts/ForecastsPage').then((m) => ({ default: m.ForecastsPage })),
+);
 const UsersPage = lazy(() =>
   import('@/features/admin/UsersPage').then((m) => ({ default: m.UsersPage })),
 );
@@ -65,6 +68,7 @@ export function App() {
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
             <Route path="/sales" element={<SalesPage />} />
+            <Route path="/forecasts" element={<ForecastsPage />} />
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route

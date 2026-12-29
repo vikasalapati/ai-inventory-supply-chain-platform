@@ -55,6 +55,20 @@ services:
     networks:
       - inventory_net
 
+  ai-service:
+    build:
+      context: ./ai-service
+    container_name: inv-ai-service
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN in .env}
+      AI_SERVICE_ENV: dev
+    ports:
+      # Localhost only during development; private VPC subnet in AWS!
+      - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
+    networks:
+      - inventory_net
+
 volumes:
   postgres_data:
     name: inv_postgres_data
