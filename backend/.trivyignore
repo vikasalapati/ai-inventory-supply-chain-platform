@@ -1,0 +1,12 @@
+# Documented VEX exceptions for unused Spring WebMVC 6.2.19 features (no 6.2.x patch;
+# fixed in Spring Framework 7.0.9 / Spring Boot 4.x major release).
+# Review & remove when migrating backend from Spring Boot 3.5.x -> 4.x.
+
+# Affects XsltView (XML/XSLT server-side templates). Not used: API returns JSON only.
+CVE-2026-47884
+
+# Affects Server-Sent Events (SSE) with view rendering. Not used: standard REST JSON only.
+CVE-2026-47890
+
+# Affects Server-Sent Events (SSE) stream corruption. Not used: standard REST JSON only.
+CVE-2026-59313

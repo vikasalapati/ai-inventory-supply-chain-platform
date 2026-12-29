@@ -97,10 +97,13 @@ jobs:
         service:
           - name: backend
             context: ./backend
+            trivyignores: ./backend/.trivyignore
           - name: frontend
             context: ./frontend
+            trivyignores: ""
           - name: ai-service
             context: ./ai-service
+            trivyignores: ""
     steps:
       - uses: actions/checkout@v4
 
@@ -116,3 +119,4 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
+          trivyignores: ${{ matrix.service.trivyignores }}
