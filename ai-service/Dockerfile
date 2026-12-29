@@ -1,5 +1,5 @@
 # Multi-stage-friendly slim Python 3.12 image running as a NON-ROOT user.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
