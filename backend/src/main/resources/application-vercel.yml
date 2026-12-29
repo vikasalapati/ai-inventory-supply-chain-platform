@@ -1,0 +1,68 @@
+# ==============================================================================
+# Vercel Services Container Profile (SPRING_PROFILES_ACTIVE=vercel or vercel,demo)
+# - Connects to Neon Postgres (via Vercel Marketplace) using direct unpooled host
+# - Connects to Upstash Redis TLS URL (gracefully degrades if not yet attached)
+# - Serves behind the same Vercel domain as the Vite SPA (SameSite=Strict cookies work!)
+# ==============================================================================
+
+spring:
+  flyway:
+    locations: classpath:db/migration
+
+  datasource:
+    # Direct unpooled Neon host + prepareThreshold=0 prevents PgBouncer/Flyway issues.
+    url: jdbc:postgresql://${PGHOST_UNPOOLED:${POSTGRES_HOST}}:5432/${PGDATABASE:${POSTGRES_DATABASE:${POSTGRES_DB:neondb}}}?sslmode=require&prepareThreshold=0
+    username: ${PGUSER:${POSTGRES_USER:neondb_owner}}
+    password: ${PGPASSWORD:${POSTGRES_PASSWORD}}
+    hikari:
+      # Keep pool tiny per container instance to respect serverless Postgres limits.
+      maximum-pool-size: 3
+      minimum-idle: 0
+      idle-timeout: 60000
+      connection-timeout: 15000
+
+  data:
+    redis:
+      # Upstash sets REDIS_URL (rediss://...); falls back safely if Redis isn't attached yet.
+      url: ${REDIS_URL:redis://127.0.0.1:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
+  forward-headers-strategy: native
+  shutdown: graceful
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  ai-service:
+    # Allow private ai-service container cold start (~5-12s after scale-to-zero).
+    connect-timeout-ms: 10000
+    read-timeout-ms: 20000
+  auth:
+    cookie-secure: true
+    dev-seed-password: ${DEMO_USER_PASSWORD:${DEV_SEED_PASSWORD:}}
+  cors:
+    allowed-origins: []
+
+logging:
+  level:
+    root: INFO
+    com.platform.inventory: INFO
+    org.springframework.security: WARN
+  structured:
+    format:
+      console: ecs

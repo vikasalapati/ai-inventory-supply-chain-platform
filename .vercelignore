@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+infrastructure
+docs
+/tests
+**/node_modules
+**/target
+**/.terraform
+**/__pycache__
+**/.pytest_cache

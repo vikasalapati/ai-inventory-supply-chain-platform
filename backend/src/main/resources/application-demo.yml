@@ -1,0 +1,5 @@
+# Opt-in demo dataset profile (use alongside vercel: SPRING_PROFILES_ACTIVE=vercel,demo).
+# Never enabled in production (application-prod.yml)!
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-seed

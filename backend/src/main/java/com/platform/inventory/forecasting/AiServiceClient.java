@@ -33,7 +33,7 @@ public class AiServiceClient {
         // Use Spring's auto-configured RestClient.Builder so Jackson inherits
         // spring.jackson.serialization.write-dates-as-timestamps=false ("2026-09-30", not [2026,9,30]!).
         this.restClient = restClientBuilder
-                .baseUrl(props.url())
+                .baseUrl(props.url().replaceAll("/+$", ""))
                 .requestFactory(factory)
                 .build();
     }

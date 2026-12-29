@@ -13,11 +13,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Seeds one local test account per RBAC role ONLY when running in the 'dev' profile.
- * Generating BCrypt hashes here avoids committing brittle precomputed hashes in SQL migrations.
+ * Seeds one test account per RBAC role ONLY when running in the 'dev' or opt-in 'demo' profile.
+ * Never active in 'prod'. Password comes strictly from env/config (never hardcoded).
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 public class DevUserSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevUserSeeder.class);
@@ -41,6 +41,10 @@ public class DevUserSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (devSeedPassword == null || devSeedPassword.isBlank()) {
+            log.warn("Skipping seed accounts because DEMO_USER_PASSWORD / DEV_SEED_PASSWORD is empty.");
+            return;
+        }
         List<SeedAccount> accounts = List.of(
                 new SeedAccount("admin@chainpulse.local", "Aarav Admin", "ADMIN"),
                 new SeedAccount("warehouse@chainpulse.local", "Maya Manager", "WAREHOUSE_MANAGER"),

@@ -30,6 +30,6 @@ EXPOSE 8080
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=35s --retries=4 \
-  CMD wget -qO- http://127.0.0.1:8080/actuator/health/liveness | grep -q '"status":"UP"' || exit 1
+  CMD ["sh", "-c", "wget -qO- http://127.0.0.1:${PORT:-8080}/actuator/health/liveness | grep -q '\"status\":\"UP\"' || exit 1"]
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

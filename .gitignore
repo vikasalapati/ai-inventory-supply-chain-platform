@@ -40,8 +40,12 @@ crash.log
 .terraform.lock.hcl
 
 # IDEs & OS
+.vercel/
 .idea/
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+.vercel
+.env*
