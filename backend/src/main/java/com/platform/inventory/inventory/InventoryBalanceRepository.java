@@ -1,5 +1,6 @@
 package com.platform.inventory.inventory;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,6 +11,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface InventoryBalanceRepository
         extends JpaRepository<InventoryBalance, UUID>, JpaSpecificationExecutor<InventoryBalance> {
+
+    Optional<InventoryBalance> findByProductIdAndWarehouseId(UUID productId, UUID warehouseId);
 
     @Override
     @EntityGraph(attributePaths = {"product", "warehouse"})

@@ -211,3 +211,133 @@ export interface AuditLogEntry {
   traceId: string | null;
   createdAt: string;
 }
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  movementType: string;
+  quantityDelta: number;
+  balanceAfter: number;
+  referenceType: string;
+  referenceId: string | null;
+  idempotencyKey: string | null;
+  reason: string | null;
+  performedBy: string | null;
+  createdAt: string;
+}
+
+export interface StockAdjustmentInput {
+  productId: string;
+  warehouseId: string;
+  movementType: 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT';
+  quantity: number;
+  reason: string;
+}
+
+export interface StockTransferInput {
+  productId: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  quantity: number;
+  reason?: string;
+}
+
+export interface ReorderAlert {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  alertType: 'LOW_STOCK' | 'STOCKOUT';
+  severity: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  currentAvailableQty: number;
+  safetyStockQty: number;
+  suggestedOrderQty: number;
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface PurchaseOrderItem {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  orderedQty: number;
+  receivedQty: number;
+  remainingQty: number;
+  unitCost: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  status: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+  expectedDeliveryDate: string | null;
+  totalAmount: number;
+  notes: string | null;
+  items: PurchaseOrderItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePurchaseOrderInput {
+  supplierId: string;
+  warehouseId: string;
+  expectedDeliveryDate?: string | null;
+  notes?: string | null;
+  items: Array<{ productId: string; orderedQty: number; unitCost: number }>;
+}
+
+export interface ReceivePurchaseOrderInput {
+  items: Array<{ productId: string; quantity: number }>;
+  notes?: string | null;
+}
+
+export interface SalesOrderItem {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface SalesOrder {
+  id: string;
+  orderNumber: string;
+  warehouseId: string;
+  warehouseCode: string;
+  status: string;
+  source: 'LIVE' | 'HISTORICAL_IMPORT';
+  orderDate: string;
+  totalAmount: number;
+  notes: string | null;
+  items: SalesOrderItem[];
+  createdAt: string;
+}
+
+export interface CreateSalesOrderInput {
+  warehouseId: string;
+  orderDate?: string | null;
+  notes?: string | null;
+  items: Array<{ productId: string; quantity: number; unitPrice?: number }>;
+}
+
+export interface CsvImportResult {
+  importedRows: number;
+  skippedRows: number;
+  errors: string[];
+}

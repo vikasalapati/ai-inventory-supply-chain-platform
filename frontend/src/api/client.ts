@@ -87,19 +87,21 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const { body, query, headers, skipAuthRefresh = false, ...rest } = options;
   const url = buildUrl(path, query);
 
-  const performFetch = (token: string | null) =>
-    fetch(url, {
+  const performFetch = (token: string | null) => {
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    return fetch(url, {
       ...rest,
       credentials: 'include',
       headers: {
         Accept: 'application/json',
         [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
     });
+  };
 
   let response = await performFetch(getAccessToken());
 

@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Building2, Package, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BellRing, Package, ShoppingCart } from 'lucide-react';
 import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { useInventoryBalances } from '@/features/inventory/api';
+import { useInventoryBalances, useReorderAlerts } from '@/features/inventory/api';
 import { useProducts } from '@/features/products/api';
+import { usePurchaseOrders } from '@/features/purchase-orders/api';
 import { useSuppliers } from '@/features/suppliers/api';
 import { useWarehouses } from '@/features/warehouses/api';
 
@@ -12,9 +13,12 @@ export function OverviewPage() {
   const products = useProducts({ active: true, page: 0, size: 1, sortBy: 'updatedAt', direction: 'desc' });
   const warehouses = useWarehouses(true);
   const suppliers = useSuppliers(true);
+  const openPos = usePurchaseOrders({ status: 'SUBMITTED', page: 0, size: 1 });
+  const openAlerts = useReorderAlerts({ status: 'OPEN', page: 0, size: 1 });
   const lowStock = useInventoryBalances({ lowStockOnly: true, page: 0, size: 5 });
 
-  const anyError = products.error ?? warehouses.error ?? suppliers.error ?? lowStock.error;
+  const anyError =
+    products.error ?? warehouses.error ?? suppliers.error ?? lowStock.error ?? openPos.error ?? openAlerts.error;
 
   const stats = [
     {
@@ -25,21 +29,21 @@ export function OverviewPage() {
       tone: 'bg-brand-50 text-brand-700',
     },
     {
-      label: 'Active Warehouses',
-      value: warehouses.data?.length ?? '—',
-      icon: Building2,
-      to: '/warehouses',
+      label: 'Submitted POs',
+      value: openPos.data?.totalElements ?? '—',
+      icon: ShoppingCart,
+      to: '/purchase-orders',
       tone: 'bg-sky-50 text-sky-700',
     },
     {
-      label: 'Active Suppliers',
-      value: suppliers.data?.length ?? '—',
-      icon: Truck,
-      to: '/suppliers',
-      tone: 'bg-emerald-50 text-emerald-700',
+      label: 'Open Reorder Alerts',
+      value: openAlerts.data?.totalElements ?? '—',
+      icon: BellRing,
+      to: '/alerts',
+      tone: 'bg-rose-50 text-rose-700',
     },
     {
-      label: 'Low-Stock Alerts',
+      label: 'Low-Stock Balances',
       value: lowStock.data?.totalElements ?? '—',
       icon: AlertTriangle,
       to: '/inventory',

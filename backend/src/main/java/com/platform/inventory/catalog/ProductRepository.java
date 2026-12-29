@@ -15,6 +15,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpec
 
     boolean existsBySkuIgnoreCase(String sku);
 
+    Optional<Product> findBySkuIgnoreCase(String sku);
+
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.id = :id")
     Optional<Product> findByIdWithCategory(@Param("id") UUID id);
 

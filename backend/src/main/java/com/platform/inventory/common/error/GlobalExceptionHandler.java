@@ -11,6 +11,7 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -54,6 +55,18 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String detail = "Invalid value '%s' for parameter '%s'.".formatted(ex.getValue(), ex.getName());
         return buildProblem(HttpStatus.BAD_REQUEST, "invalid-parameter", "Invalid Parameter", detail, request);
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+        log.warn("Optimistic lock conflict on {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildProblem(
+                HttpStatus.CONFLICT,
+                "concurrent-stock-update",
+                "Concurrent Modification Detected",
+                "This stock balance was updated by another user at the same time. Please refresh and try again.",
+                request
+        );
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

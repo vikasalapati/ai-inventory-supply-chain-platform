@@ -49,6 +49,21 @@ public class InventoryBalance extends BaseTimestampEntity {
     protected InventoryBalance() {
     }
 
+    public InventoryBalance(Product product, Warehouse warehouse) {
+        this.product = product;
+        this.warehouse = warehouse;
+        this.onHandQty = 0;
+        this.reservedQty = 0;
+    }
+
+    public void applyOnHandDelta(int delta) {
+        int nextOnHand = this.onHandQty + delta;
+        if (nextOnHand < this.reservedQty) {
+            throw new IllegalStateException("Resulting on-hand quantity cannot fall below reserved quantity.");
+        }
+        this.onHandQty = nextOnHand;
+    }
+
     public UUID getId() {
         return id;
     }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  BellRing,
   Boxes,
   Building2,
   FileText,
@@ -8,6 +9,8 @@ import {
   LogOut,
   Menu,
   Package,
+  Receipt,
+  ShoppingCart,
   Truck,
   Users,
   X,
@@ -20,7 +23,10 @@ import { cn } from '@/lib/format';
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/products', label: 'Products (SKUs)', icon: Package },
-  { to: '/inventory', label: 'Stock Balances', icon: Boxes },
+  { to: '/inventory', label: 'Inventory & Ledger', icon: Boxes },
+  { to: '/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart },
+  { to: '/sales', label: 'Sales & History', icon: Receipt },
+  { to: '/alerts', label: 'Reorder Alerts', icon: BellRing },
   { to: '/warehouses', label: 'Warehouses', icon: Building2 },
   { to: '/suppliers', label: 'Suppliers', icon: Truck },
 ];
@@ -169,7 +175,7 @@ export function Layout() {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            JWT + RBAC Active
+            Ledger + RBAC Active
           </span>
         </header>
 
