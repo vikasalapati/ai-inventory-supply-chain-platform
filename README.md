@@ -29,24 +29,34 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 └── README.md
 ```
 
-## Quick Start (Milestone 0 — Local Data Layer)
+## Quick Start
 
-1. Copy `.env.example` to `.env` (never commit `.env` to Git):
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-2. Start PostgreSQL and Redis:
-   ```powershell
-   docker compose up -d db redis
-   ```
-3. Check health status:
-   ```powershell
-   docker compose ps
-   ```
-4. Stop containers (data is preserved in named Docker volumes):
-   ```powershell
-   docker compose down
-   ```
+### Option A — Full-Stack Docker (All 5 Containers, One Command!)
+```powershell
+Copy-Item .env.example .env   # Fill in local passwords/secrets once (never commit .env!)
+docker compose --profile full up -d --build
+```
+- **App (Nginx + React SPA + `/api` proxy):** `http://localhost:3000`
+- **Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **AI Service Health:** `http://localhost:8000/internal/v1/health`
+
+### Option B — Hybrid Local Dev (Fast Hot Reload)
+```powershell
+docker compose up -d          # Starts db, redis, ai-service
+# Terminal 1: cd backend && .\mvnw.cmd spring-boot:run
+# Terminal 2: cd frontend && npm run dev   (http://localhost:5173)
+```
+
+Stop containers (data stays safe in named volumes):
+```powershell
+docker compose --profile full down
+```
+
+## Automated Tests
+
+- **Backend (unit + Testcontainers Postgres concurrency):** `cd backend && .\mvnw.cmd test`
+- **Frontend (Typecheck + Vitest + Build):** `cd frontend && npm run typecheck && npm test && npm run build`
+- **AI Service (pytest):** `docker exec inv-ai-service pytest -v`
 
 ## Learning Roadmap
 
@@ -59,5 +69,5 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 | 4 | Inventory Ledger, Concurrency Safety & Purchase Orders | Done |
 | 5 | Dashboard, Analytics & Redis Caching | Done |
 | 6 | AI Forecasting & Anomaly Service (Python + FastAPI) | Done |
-| 7 | Dockerization, Automated Testing & GitHub Actions CI | Pending |
+| 7 | Dockerization, Automated Testing & GitHub Actions CI | Done |
 | 8 | Terraform, AWS Deployment & Observability | Pending |

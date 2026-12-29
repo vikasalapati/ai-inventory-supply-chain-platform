@@ -1,10 +1,11 @@
 name: ai-inventory-platform
 
 # ==============================================================================
-# Milestone 0: Local Infrastructure (PostgreSQL + Redis)
-# Spring Boot, FastAPI, and React will be added as containerized services later
-# (Milestone 7), while we run them directly during Milestones 1-6 for fast
-# learning and easy debugging.
+# Two convenient modes:
+# 1) Dev Support Mode (fast IDE debugging — runs DB, Redis, AI service):
+#      docker compose up -d
+# 2) Full Containerized Platform Mode (all 5 containers, UI on :3000):
+#      docker compose --profile full up -d --build
 # ==============================================================================
 
 services:
@@ -19,8 +20,6 @@ services:
       TZ: UTC
       PGTZ: UTC
     ports:
-      # Bind to 127.0.0.1 (localhost only) so no other device on your Wi-Fi
-      # can reach your local database.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -39,8 +38,6 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
     environment:
-      # Lets redis-cli inside the healthcheck authenticate without passing -a
-      # on the command line (avoids exposing the password in process listings).
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
@@ -64,8 +61,55 @@ services:
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN in .env}
       AI_SERVICE_ENV: dev
     ports:
-      # Localhost only during development; private VPC subnet in AWS!
       - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
+    networks:
+      - inventory_net
+
+  backend:
+    profiles: ["full"]
+    build:
+      context: ./backend
+    container_name: inv-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      DEV_SEED_PASSWORD: ${DEV_SEED_PASSWORD:-ChainPulseDev#2026}
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN in .env}
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    mem_limit: 768m
+    networks:
+      - inventory_net
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+    container_name: inv-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    mem_limit: 128m
     networks:
       - inventory_net
 
