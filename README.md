@@ -21,6 +21,8 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 ├── infrastructure/
 │   ├── docker/                 # Shared Docker helper configs
 │   └── terraform/              # AWS Infrastructure as Code (Milestone 8)
+├── tests/
+│   └── load/                   # k6 smoke & latency test (Milestone 8)
 ├── docs/
 │   └── adr/                    # Architecture Decision Records (the "why" behind choices)
 ├── .github/workflows/          # CI/CD pipelines (Milestone 7)
@@ -70,4 +72,4 @@ docker compose --profile full down
 | 5 | Dashboard, Analytics & Redis Caching | Done |
 | 6 | AI Forecasting & Anomaly Service (Python + FastAPI) | Done |
 | 7 | Dockerization, Automated Testing & GitHub Actions CI | Done |
-| 8 | Terraform, AWS Deployment & Observability | Pending |
+| 8 | Terraform, AWS Deployment & Observability | Done (ready for AWS apply) |

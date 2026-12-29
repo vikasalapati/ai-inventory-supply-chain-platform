@@ -1,0 +1,82 @@
+name: Deploy to AWS (Manual OIDC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target AWS environment"
+        required: true
+        type: choice
+        options: ["dev", "prod"]
+        default: "dev"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy (${{ github.event.inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via GitHub OIDC (no static access keys!)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & push backend and AI service images
+        run: |
+          docker build -t "${{ vars.ECR_BACKEND_URL }}:${IMAGE_TAG}" ./backend
+          docker push "${{ vars.ECR_BACKEND_URL }}:${IMAGE_TAG}"
+
+          docker build -t "${{ vars.ECR_AI_URL }}:${IMAGE_TAG}" ./ai-service
+          docker push "${{ vars.ECR_AI_URL }}:${IMAGE_TAG}"
+
+      - name: Roll ECS services forward to new immutable image tag
+        run: |
+          for pair in \
+            "${{ vars.ECS_AI_SERVICE }}:${{ vars.ECR_AI_URL }}:${IMAGE_TAG}:ai-service" \
+            "${{ vars.ECS_BACKEND_SERVICE }}:${{ vars.ECR_BACKEND_URL }}:${IMAGE_TAG}:backend"; do
+            IFS=':' read -r SVC REPO TAG CONTAINER <<< "$pair"
+            TD_ARN=$(aws ecs describe-services --cluster "${{ vars.ECS_CLUSTER_NAME }}" --services "$SVC" --query 'services[0].taskDefinition' --output text)
+            NEW_TD=$(aws ecs describe-task-definition --task-definition "$TD_ARN" --query 'taskDefinition' | jq \
+              --arg IMG "${REPO}:${TAG}" --arg NAME "$CONTAINER" \
+              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+               | .containerDefinitions = (.containerDefinitions | map(if .name == $NAME then .image = $IMG else . end))')
+            NEW_ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_TD" --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "${{ vars.ECS_CLUSTER_NAME }}" --service "$SVC" --task-definition "$NEW_ARN" > /dev/null
+          done
+          aws ecs wait services-stable \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --services "${{ vars.ECS_AI_SERVICE }}" "${{ vars.ECS_BACKEND_SERVICE }}"
+
+      - name: Build & sync React SPA to S3 + invalidate CloudFront
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          aws s3 sync dist/ "s3://${{ vars.FRONTEND_BUCKET }}/" --delete \
+            --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp dist/index.html "s3://${{ vars.FRONTEND_BUCKET }}/index.html" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/index.html"
+
+      - name: Post-deploy smoke test
+        run: |
+          curl -fsS "${{ vars.APP_URL }}/" > /dev/null
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "${{ vars.APP_URL }}/api/v1/auth/me")
+          echo "Auth guard status: ${STATUS} (expected 401 when unauthenticated)"
+          test "$STATUS" -eq 401

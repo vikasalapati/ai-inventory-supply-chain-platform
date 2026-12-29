@@ -1,0 +1,8 @@
+aws_region           = "ap-south-1"
+project_name         = "chainpulse"
+github_repo          = "vikasalapati/ai-inventory-supply-chain-platform"
+create_oidc_provider = false
+acm_certificate_arn  = "arn:aws:acm:ap-south-1:123456789012:certificate/REPLACE_ME"
+alert_email          = "ops@example.com"
+monthly_budget_usd   = "150"
+image_tag            = "REPLACE_WITH_GIT_SHA"

@@ -1,0 +1,59 @@
+# ==============================================================================
+# Production AWS Profile (activated via SPRING_PROFILES_ACTIVE=prod on ECS)
+# - NEVER loads db/dev-seed demo accounts or sample inventory data
+# - Forces HTTPS-only cookies, TLS Redis, strict CORS, and JSON CloudWatch logs
+# ==============================================================================
+
+spring:
+  flyway:
+    locations: classpath:db/migration
+
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+
+  data:
+    redis:
+      ssl:
+        enabled: ${REDIS_SSL:true}
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # Behind ALB/CloudFront, trust X-Forwarded-* headers so audit logs, rate limiting,
+  # and secure cookie handling see the real client IP and HTTPS scheme.
+  forward-headers-strategy: native
+  shutdown: graceful
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+# Do not expose interactive API docs publicly in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  auth:
+    cookie-secure: true
+  cors:
+    # Comma-separated exact HTTPS origins (e.g. https://d123.cloudfront.net)
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
+logging:
+  level:
+    root: INFO
+    com.platform.inventory: INFO
+    org.springframework.security: WARN
+  structured:
+    format:
+      # Spring Boot 3.4+ built-in Elastic Common Schema JSON logs (zero extra JARs!)
+      # CloudWatch Logs Insights can query fields directly: traceId, log.level, message
+      console: ecs

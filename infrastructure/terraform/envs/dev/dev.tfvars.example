@@ -1,0 +1,8 @@
+aws_region          = "ap-south-1"
+project_name        = "chainpulse"
+github_repo         = "vikasalapati/ai-inventory-supply-chain-platform"
+create_oidc_provider = true
+enable_redis        = false
+alert_email         = "you@example.com"
+monthly_budget_usd  = "10"
+image_tag           = "latest"
