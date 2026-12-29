@@ -36,6 +36,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthProperties authProperties;
     private final AuditService auditService;
+    private final LoginRateLimiter loginRateLimiter;
 
     public AuthService(
             UserRepository userRepository,
@@ -43,24 +44,28 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             AuthProperties authProperties,
-            AuditService auditService) {
+            AuditService auditService,
+            LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authProperties = authProperties;
         this.auditService = auditService;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     public record IssuedSession(AuthTokenResponse response, ResponseCookie refreshCookie) {
     }
 
     @Transactional
-    public IssuedSession login(LoginRequest request) {
+    public IssuedSession login(LoginRequest request, String clientIp) {
+        loginRateLimiter.checkAllowed(clientIp);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         User user = userRepository.findByEmailWithRoles(email).orElse(null);
 
         if (user == null || !user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            loginRateLimiter.recordFailure(clientIp);
             auditService.recordSecurityEvent(
                     user != null ? user.getId() : null,
                     email,
@@ -79,6 +84,7 @@ public class AuthService {
             );
         }
 
+        loginRateLimiter.clear(clientIp);
         IssuedSession session = issueTokens(user);
         auditService.recordAs(
                 user.getId(),

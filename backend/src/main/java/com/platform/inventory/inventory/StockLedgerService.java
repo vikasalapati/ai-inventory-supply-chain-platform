@@ -4,6 +4,7 @@ import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.auth.AuthPrincipal;
 import com.platform.inventory.catalog.Product;
 import com.platform.inventory.catalog.ProductService;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.error.ConflictException;
 import com.platform.inventory.common.web.PageResponse;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +52,7 @@ public class StockLedgerService {
     private final WarehouseService warehouseService;
     private final ReorderAlertService reorderAlertService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StockLedgerService(
             InventoryBalanceRepository balanceRepository,
@@ -57,13 +60,15 @@ public class StockLedgerService {
             ProductService productService,
             WarehouseService warehouseService,
             ReorderAlertService reorderAlertService,
-            AuditService auditService) {
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.balanceRepository = balanceRepository;
         this.movementRepository = movementRepository;
         this.productService = productService;
         this.warehouseService = warehouseService;
         this.reorderAlertService = reorderAlertService;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -166,6 +171,7 @@ public class StockLedgerService {
         ));
 
         reorderAlertService.syncAlert(product, warehouse, balance.getAvailableQty());
+        eventPublisher.publishEvent(new DashboardChangedEvent("stock_movement:" + type.name()));
         return StockMovementResponse.from(saved);
     }
 

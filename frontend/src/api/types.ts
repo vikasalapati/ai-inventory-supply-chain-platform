@@ -341,3 +341,41 @@ export interface CsvImportResult {
   skippedRows: number;
   errors: string[];
 }
+
+export interface WarehouseMetric {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  totalUnits: number;
+  inventoryValue: number;
+}
+
+export interface CategoryMetric {
+  categoryName: string;
+  skuCount: number;
+  totalUnits: number;
+  inventoryValue: number;
+}
+
+export interface DailySalesPoint {
+  date: string;
+  unitsSold: number;
+  revenue: number;
+}
+
+export interface DashboardSummary {
+  totalInventoryValue: number;
+  activeSkuCount: number;
+  activeWarehouseCount: number;
+  activeSupplierCount: number;
+  openPoCount: number;
+  openAlertsCount: number;
+  criticalAlertsCount: number;
+  lowStockBalanceCount: number;
+  warehouseBreakdown: WarehouseMetric[];
+  categoryBreakdown: CategoryMetric[];
+  recentDailySales: DailySalesPoint[];
+  computedAt: string;
+  dataSource: 'CACHE' | 'DATABASE';
+  queryTimeMs: number;
+}

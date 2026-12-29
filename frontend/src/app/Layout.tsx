@@ -175,7 +175,7 @@ export function Layout() {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Ledger + RBAC Active
+            Redis + Ledger + RBAC
           </span>
         </header>
 

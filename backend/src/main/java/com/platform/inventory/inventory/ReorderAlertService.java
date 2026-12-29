@@ -1,6 +1,7 @@
 package com.platform.inventory.inventory;
 
 import com.platform.inventory.catalog.Product;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
 import com.platform.inventory.common.web.PageResponse;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,9 +31,13 @@ public class ReorderAlertService {
     private static final Set<String> ACTIVE_STATUSES = Set.of("OPEN", "ACKNOWLEDGED");
 
     private final ReorderAlertRepository reorderAlertRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public ReorderAlertService(ReorderAlertRepository reorderAlertRepository) {
+    public ReorderAlertService(
+            ReorderAlertRepository reorderAlertRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.reorderAlertRepository = reorderAlertRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -106,6 +112,7 @@ public class ReorderAlertService {
         } else {
             alert.resolve();
         }
+        eventPublisher.publishEvent(new DashboardChangedEvent("alert_updated"));
         return ReorderAlertResponse.from(alert);
     }
 }

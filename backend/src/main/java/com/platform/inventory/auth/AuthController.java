@@ -36,8 +36,12 @@ public class AuthController {
 
     @PostMapping("/login")
     @Operation(summary = "Authenticate and receive access JWT + HttpOnly refresh cookie")
-    public ResponseEntity<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        IssuedSession session = authService.login(request);
+    public ResponseEntity<AuthTokenResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+        // Behind an AWS ALB in Milestone 8, server.forward-headers-strategy=native ensures
+        // getRemoteAddr() reflects the real client IP safely without trusting spoofed headers.
+        IssuedSession session = authService.login(request, httpRequest.getRemoteAddr());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, session.refreshCookie().toString())
                 .body(session.response());

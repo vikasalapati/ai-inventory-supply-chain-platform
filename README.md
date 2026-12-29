@@ -57,7 +57,7 @@ A production-oriented, learning-focused full-stack platform for **multi-warehous
 | 2 | Frontend Core MVP (React + TypeScript) | Done |
 | 3 | Auth, RBAC & Audit Logging | Done |
 | 4 | Inventory Ledger, Concurrency Safety & Purchase Orders | Done |
-| 5 | Dashboard, Analytics & Redis Caching | Pending |
+| 5 | Dashboard, Analytics & Redis Caching | Done |
 | 6 | AI Forecasting & Anomaly Service (Python + FastAPI) | Pending |
 | 7 | Dockerization, Automated Testing & GitHub Actions CI | Pending |
 | 8 | Terraform, AWS Deployment & Observability | Pending |

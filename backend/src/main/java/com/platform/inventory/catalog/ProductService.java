@@ -4,6 +4,7 @@ import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.ProductDto.CreateProductRequest;
 import com.platform.inventory.catalog.ProductDto.ProductResponse;
 import com.platform.inventory.catalog.ProductDto.UpdateProductRequest;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ConflictException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
 import com.platform.inventory.common.web.PageResponse;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,14 +34,17 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProductService(
             ProductRepository productRepository,
             CategoryService categoryService,
-            AuditService auditService) {
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     public PageResponse<ProductResponse> list(
@@ -89,6 +94,7 @@ public class ProductService {
         ProductResponse before = ProductResponse.from(product);
         ProductResponse after = ProductResponse.from(product);
         auditService.record("PRODUCT_UPDATED", "PRODUCT", id, before, after);
+        eventPublisher.publishEvent(new DashboardChangedEvent("product_updated"));
         return after;
     }
 
@@ -121,6 +127,7 @@ public class ProductService {
         );
         ProductResponse saved = ProductResponse.from(productRepository.save(product));
         auditService.record("PRODUCT_CREATED", "PRODUCT", saved.id(), null, saved);
+        eventPublisher.publishEvent(new DashboardChangedEvent("product_created"));
         return saved;
     }
 
@@ -159,6 +166,7 @@ public class ProductService {
         }
         ProductResponse after = ProductResponse.from(product);
         auditService.record("PRODUCT_UPDATED", "PRODUCT", id, before, after);
+        eventPublisher.publishEvent(new DashboardChangedEvent("product_updated"));
         return after;
     }
 }

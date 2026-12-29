@@ -1,6 +1,7 @@
 package com.platform.inventory.warehouse;
 
 import com.platform.inventory.audit.AuditService;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.error.ConflictException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
@@ -11,6 +12,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +23,15 @@ public class WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public WarehouseService(WarehouseRepository warehouseRepository, AuditService auditService) {
+    public WarehouseService(
+            WarehouseRepository warehouseRepository,
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.warehouseRepository = warehouseRepository;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<WarehouseResponse> list(Boolean active) {
@@ -63,6 +70,7 @@ public class WarehouseService {
         );
         WarehouseResponse saved = WarehouseResponse.from(warehouseRepository.save(warehouse));
         auditService.record("WAREHOUSE_CREATED", "WAREHOUSE", saved.id(), null, saved);
+        eventPublisher.publishEvent(new DashboardChangedEvent("warehouse_created"));
         return saved;
     }
 
@@ -87,6 +95,7 @@ public class WarehouseService {
         }
         WarehouseResponse after = WarehouseResponse.from(warehouse);
         auditService.record("WAREHOUSE_UPDATED", "WAREHOUSE", id, before, after);
+        eventPublisher.publishEvent(new DashboardChangedEvent("warehouse_updated"));
         return after;
     }
 

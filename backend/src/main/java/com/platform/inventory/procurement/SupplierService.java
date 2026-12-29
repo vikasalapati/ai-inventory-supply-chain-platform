@@ -3,6 +3,7 @@ package com.platform.inventory.procurement;
 import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.catalog.Product;
 import com.platform.inventory.catalog.ProductService;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ConflictException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
 import com.platform.inventory.procurement.SupplierDto.CreateSupplierRequest;
@@ -13,6 +14,7 @@ import com.platform.inventory.procurement.SupplierDto.UpdateSupplierRequest;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,16 +26,19 @@ public class SupplierService {
     private final ProductSupplierRepository productSupplierRepository;
     private final ProductService productService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SupplierService(
             SupplierRepository supplierRepository,
             ProductSupplierRepository productSupplierRepository,
             ProductService productService,
-            AuditService auditService) {
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.supplierRepository = supplierRepository;
         this.productSupplierRepository = productSupplierRepository;
         this.productService = productService;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<SupplierResponse> list(Boolean active) {
@@ -79,6 +84,7 @@ public class SupplierService {
         );
         SupplierResponse saved = SupplierResponse.from(supplierRepository.save(supplier));
         auditService.record("SUPPLIER_CREATED", "SUPPLIER", saved.id(), null, saved);
+        eventPublisher.publishEvent(new DashboardChangedEvent("supplier_created"));
         return saved;
     }
 
@@ -103,6 +109,7 @@ public class SupplierService {
         }
         SupplierResponse after = SupplierResponse.from(supplier);
         auditService.record("SUPPLIER_UPDATED", "SUPPLIER", id, before, after);
+        eventPublisher.publishEvent(new DashboardChangedEvent("supplier_updated"));
         return after;
     }
 

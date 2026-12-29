@@ -5,6 +5,7 @@ import com.platform.inventory.auth.AuthPrincipal;
 import com.platform.inventory.catalog.Product;
 import com.platform.inventory.catalog.ProductRepository;
 import com.platform.inventory.catalog.ProductService;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.web.PageResponse;
 import com.platform.inventory.inventory.MovementType;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +58,7 @@ public class SalesOrderService {
     private final WarehouseRepository warehouseRepository;
     private final StockLedgerService stockLedgerService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SalesOrderService(
             SalesOrderRepository salesOrderRepository,
@@ -64,7 +67,8 @@ public class SalesOrderService {
             WarehouseService warehouseService,
             WarehouseRepository warehouseRepository,
             StockLedgerService stockLedgerService,
-            AuditService auditService) {
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.salesOrderRepository = salesOrderRepository;
         this.productService = productService;
         this.productRepository = productRepository;
@@ -72,6 +76,7 @@ public class SalesOrderService {
         this.warehouseRepository = warehouseRepository;
         this.stockLedgerService = stockLedgerService;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     public PageResponse<SalesOrderResponse> list(UUID warehouseId, String source, int page, int size) {
@@ -213,6 +218,7 @@ public class SalesOrderService {
 
         auditService.record("SALES_CSV_IMPORTED", "SALES_ORDER", null, null,
                 Map.of("importedRows", imported, "skippedRows", skipped));
+        eventPublisher.publishEvent(new DashboardChangedEvent("sales_csv_imported"));
         return new CsvImportResult(imported, skipped, errors);
     }
 

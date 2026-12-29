@@ -4,6 +4,7 @@ import com.platform.inventory.audit.AuditService;
 import com.platform.inventory.auth.AuthPrincipal;
 import com.platform.inventory.catalog.Product;
 import com.platform.inventory.catalog.ProductService;
+import com.platform.inventory.common.cache.DashboardChangedEvent;
 import com.platform.inventory.common.error.ApiException;
 import com.platform.inventory.common.error.ResourceNotFoundException;
 import com.platform.inventory.common.web.PageResponse;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +55,7 @@ public class PurchaseOrderService {
     private final ProductService productService;
     private final StockLedgerService stockLedgerService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PurchaseOrderService(
             PurchaseOrderRepository poRepository,
@@ -60,13 +63,15 @@ public class PurchaseOrderService {
             WarehouseService warehouseService,
             ProductService productService,
             StockLedgerService stockLedgerService,
-            AuditService auditService) {
+            AuditService auditService,
+            ApplicationEventPublisher eventPublisher) {
         this.poRepository = poRepository;
         this.supplierService = supplierService;
         this.warehouseService = warehouseService;
         this.productService = productService;
         this.stockLedgerService = stockLedgerService;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     public PageResponse<PurchaseOrderResponse> list(String status, UUID warehouseId, int page, int size) {
@@ -128,6 +133,7 @@ public class PurchaseOrderService {
         PurchaseOrderResponse saved = PurchaseOrderResponse.from(poRepository.save(po));
         auditService.record("PO_CREATED", "PURCHASE_ORDER", saved.id(), null,
                 Map.of("poNumber", saved.poNumber(), "supplier", saved.supplierCode(), "total", saved.totalAmount()));
+        eventPublisher.publishEvent(new DashboardChangedEvent("po_created"));
         return saved;
     }
 
@@ -153,6 +159,7 @@ public class PurchaseOrderService {
         po.setStatus(PurchaseOrderStatus.CANCELLED);
         auditService.record("PO_CANCELLED", "PURCHASE_ORDER", po.getId(),
                 Map.of("status", beforeStatus), Map.of("status", "CANCELLED", "poNumber", po.getPoNumber()));
+        eventPublisher.publishEvent(new DashboardChangedEvent("po_cancelled"));
         return PurchaseOrderResponse.from(po);
     }
 
@@ -224,6 +231,7 @@ public class PurchaseOrderService {
                 Map.of("status", beforeStatus),
                 Map.of("status", po.getStatus().name(), "poNumber", po.getPoNumber())
         );
+        eventPublisher.publishEvent(new DashboardChangedEvent("po_received"));
         return PurchaseOrderResponse.from(po);
     }
 
