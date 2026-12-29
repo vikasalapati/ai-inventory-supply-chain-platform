@@ -13,7 +13,11 @@ RUN npm run build
 # ==============================================================================
 # Stage 2: Unprivileged Nginx (runs as non-root on port 8080!)
 # ==============================================================================
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+
+USER root
+RUN apk upgrade --no-cache
+USER nginx
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /build/dist /usr/share/nginx/html

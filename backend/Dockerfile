@@ -17,7 +17,7 @@ RUN ./mvnw -B -DskipTests -q package
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN apk upgrade --no-cache && addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=builder /build/target/inventory-api-*.jar /app/app.jar
 RUN chown appuser:appgroup /app/app.jar
