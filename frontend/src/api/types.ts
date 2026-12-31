@@ -170,6 +170,8 @@ export interface UserSummary {
   fullName: string;
   active: boolean;
   roles: RoleName[];
+  requestedRole: RoleName | null;
+  approvalStatus: 'APPROVED' | 'PENDING' | 'REJECTED';
   createdAt: string;
   updatedAt: string;
 }
@@ -189,6 +191,15 @@ export interface RegisterInput {
   fullName: string;
   email: string;
   password: string;
+  requestedRole: RoleName;
+}
+
+export interface RegisterResponse {
+  pendingApproval: boolean;
+  message: string;
+  accessToken: string | null;
+  expiresInSeconds: number;
+  user: UserSummary;
 }
 
 export interface ForgotPasswordResponse {

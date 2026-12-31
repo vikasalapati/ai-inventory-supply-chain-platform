@@ -47,6 +47,30 @@ export function useUpdateUser() {
   });
 }
 
+export function useApproveUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<UserSummary>(`/api/v1/users/${id}/approve`, { method: 'POST' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+  });
+}
+
+export function useRejectUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<UserSummary>(`/api/v1/users/${id}/reject`, { method: 'POST' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+  });
+}
+
 export function useResetUserPassword() {
   const queryClient = useQueryClient();
   return useMutation({

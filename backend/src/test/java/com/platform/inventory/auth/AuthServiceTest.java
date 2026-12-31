@@ -84,7 +84,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void registerAlwaysAssignsAnalystRole() throws Exception {
+    void registerAnalystActivatesImmediatelyAndIssuesTokens() throws Exception {
         Role analyst = new Role("ANALYST", "Read-only");
         when(userRepository.existsByEmailIgnoreCase("friend@example.com")).thenReturn(false);
         when(roleRepository.findByName("ANALYST")).thenReturn(Optional.of(analyst));
@@ -94,14 +94,42 @@ class AuthServiceTest {
             return u;
         });
 
-        AuthService.IssuedSession session = authService.register(
-                new RegisterRequest("Friend User", "Friend@Example.com", "StrongPass#2026"),
+        AuthService.RegisterOutcome outcome = authService.register(
+                new RegisterRequest("Friend User", "Friend@Example.com", "StrongPass#2026", "ANALYST"),
                 "127.0.0.1"
         );
 
-        assertThat(session.response().user().email()).isEqualTo("friend@example.com");
-        assertThat(session.response().user().roles()).containsExactly("ANALYST");
-        assertThat(session.refreshCookie().toString()).contains("HttpOnly", "SameSite=Strict", "Secure");
+        assertThat(outcome.response().pendingApproval()).isFalse();
+        assertThat(outcome.response().user().email()).isEqualTo("friend@example.com");
+        assertThat(outcome.response().user().roles()).containsExactly("ANALYST");
+        assertThat(outcome.response().user().active()).isTrue();
+        assertThat(outcome.response().user().approvalStatus()).isEqualTo("APPROVED");
+        assertThat(outcome.refreshCookie().toString()).contains("HttpOnly", "SameSite=Strict", "Secure");
+    }
+
+    @Test
+    void registerAdminCreatesInactivePendingRequestWithoutTokens() throws Exception {
+        Role analyst = new Role("ANALYST", "Read-only");
+        when(userRepository.existsByEmailIgnoreCase("newadmin@example.com")).thenReturn(false);
+        when(roleRepository.findByName("ANALYST")).thenReturn(Optional.of(analyst));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            setId(u, UUID.randomUUID());
+            return u;
+        });
+
+        AuthService.RegisterOutcome outcome = authService.register(
+                new RegisterRequest("New Admin", "newadmin@example.com", "StrongPass#2026", "ADMIN"),
+                "127.0.0.1"
+        );
+
+        assertThat(outcome.response().pendingApproval()).isTrue();
+        assertThat(outcome.response().accessToken()).isNull();
+        assertThat(outcome.refreshCookie()).isNull();
+        assertThat(outcome.response().user().active()).isFalse();
+        assertThat(outcome.response().user().requestedRole()).isEqualTo("ADMIN");
+        assertThat(outcome.response().user().approvalStatus()).isEqualTo("PENDING");
+        assertThat(outcome.response().user().roles()).containsExactly("ANALYST");
     }
 
     @Test
@@ -109,9 +137,24 @@ class AuthServiceTest {
         when(userRepository.existsByEmailIgnoreCase("dup@example.com")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.register(
-                new RegisterRequest("Dup User", "dup@example.com", "StrongPass#2026"),
+                new RegisterRequest("Dup User", "dup@example.com", "StrongPass#2026", "ANALYST"),
                 "127.0.0.1"
         )).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void requestPasswordChangeEmailSendsLinkToAuthenticatedUserOnly() throws Exception {
+        User user = makeUser("carol@example.com", "CorrectPass#2026");
+        when(userRepository.findByIdWithRoles(user.getId())).thenReturn(Optional.of(user));
+        when(passwordResetEmailService.isEmailDeliveryConfigured()).thenReturn(true);
+        AuthPrincipal principal = new AuthPrincipal(user.getId(), user.getEmail(), List.of("ANALYST"));
+
+        ForgotPasswordResponse resp = authService.requestPasswordChangeEmail(principal, "https://fallback.test");
+
+        assertThat(resp.emailDeliveryConfigured()).isTrue();
+        assertThat(resp.message()).contains("carol@example.com");
+        verify(passwordResetTokenRepository).invalidateAllActiveForUser(eq(user.getId()), any(Instant.class));
+        verify(passwordResetEmailService).sendResetLink(eq("carol@example.com"), eq("Alice"), any(String.class));
     }
 
     @Test

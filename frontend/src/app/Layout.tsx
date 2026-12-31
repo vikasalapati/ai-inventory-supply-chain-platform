@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { z } from 'zod';
 import {
   BellRing,
   Boxes,
@@ -12,6 +9,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Package,
   Receipt,
@@ -20,26 +18,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { apiRequest } from '@/api/client';
+import type { ForgotPasswordResponse } from '@/api/types';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { Modal } from '@/components/Modal';
-import { useToast } from '@/components/Toast';
 import { useAuth } from '@/features/auth/AuthContext';
 import { cn } from '@/lib/format';
-
-const changePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(10, 'New password must be at least 10 characters').max(100),
-    confirmPassword: z.string().min(1, 'Please confirm your new password'),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  });
-
-type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -62,30 +48,30 @@ export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [pwError, setPwError] = useState<unknown>(null);
-  const { user, hasAnyRole, logout, changePassword } = useAuth();
-  const { showSuccess } = useToast();
+  const [pwSending, setPwSending] = useState(false);
+  const [pwResult, setPwResult] = useState<ForgotPasswordResponse | null>(null);
+  const { user, hasAnyRole, logout } = useAuth();
   const navigate = useNavigate();
   const isAdmin = hasAnyRole('ADMIN');
-
-  const pwForm = useForm<ChangePasswordValues>({
-    resolver: zodResolver(changePasswordSchema),
-    defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
-  });
 
   async function handleLogout() {
     await logout();
     navigate('/login', { replace: true });
   }
 
-  async function handleChangePassword(values: ChangePasswordValues) {
+  async function handleSendPasswordChangeEmail() {
     setPwError(null);
+    setPwResult(null);
+    setPwSending(true);
     try {
-      await changePassword(values.currentPassword, values.newPassword);
-      showSuccess('Password updated and other active sessions revoked.');
-      setPwModalOpen(false);
-      pwForm.reset();
+      const result = await apiRequest<ForgotPasswordResponse>('/api/v1/auth/request-password-change', {
+        method: 'POST',
+      });
+      setPwResult(result);
     } catch (err) {
       setPwError(err);
+    } finally {
+      setPwSending(false);
     }
   }
 
@@ -171,7 +157,7 @@ export function Layout() {
             size="sm"
             onClick={() => {
               setPwError(null);
-              pwForm.reset();
+              setPwResult(null);
               setMobileOpen(false);
               setPwModalOpen(true);
             }}
@@ -244,72 +230,47 @@ export function Layout() {
 
       <Modal
         open={pwModalOpen}
-        title="Change Password"
-        description="Updates your password and revokes sessions on all other devices."
+        title="Change Password via Email"
+        description="For your security, we email a single-use 15-minute reset link to your registered address."
         onClose={() => setPwModalOpen(false)}
       >
-        <form onSubmit={pwForm.handleSubmit(handleChangePassword)} className="space-y-4">
+        <div className="space-y-4">
           {Boolean(pwError) && <ErrorBanner error={pwError} />}
-          <div>
-            <label htmlFor="cp-current" className="mb-1 block text-sm font-medium text-slate-700">
-              Current password
-            </label>
-            <input
-              id="cp-current"
-              type="password"
-              autoComplete="current-password"
-              {...pwForm.register('currentPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            {pwForm.formState.errors.currentPassword && (
-              <p className="mt-1 text-xs text-rose-600">
-                {pwForm.formState.errors.currentPassword.message}
-              </p>
-            )}
+
+          <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-inset ring-slate-200">
+            <p className="text-xs font-medium text-slate-500 uppercase">Registered email</p>
+            <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900">{user?.email}</p>
           </div>
-          <div>
-            <label htmlFor="cp-new" className="mb-1 block text-sm font-medium text-slate-700">
-              New password (min 10 characters)
-            </label>
-            <input
-              id="cp-new"
-              type="password"
-              autoComplete="new-password"
-              {...pwForm.register('newPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            {pwForm.formState.errors.newPassword && (
-              <p className="mt-1 text-xs text-rose-600">
-                {pwForm.formState.errors.newPassword.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="cp-confirm" className="mb-1 block text-sm font-medium text-slate-700">
-              Confirm new password
-            </label>
-            <input
-              id="cp-confirm"
-              type="password"
-              autoComplete="new-password"
-              {...pwForm.register('confirmPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            {pwForm.formState.errors.confirmPassword && (
-              <p className="mt-1 text-xs text-rose-600">
-                {pwForm.formState.errors.confirmPassword.message}
-              </p>
-            )}
-          </div>
+
+          {pwResult ? (
+            <div
+              className={
+                pwResult.emailDeliveryConfigured
+                  ? 'rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800 ring-1 ring-inset ring-emerald-200'
+                  : 'rounded-lg bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-inset ring-amber-200'
+              }
+            >
+              <p className="font-medium">{pwResult.message}</p>
+            </div>
+          ) : (
+            <p className="text-xs leading-relaxed text-slate-600">
+              Click below to send a password reset link to your inbox. Opening that link lets you
+              choose a new password and signs out all other active devices.
+            </p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setPwModalOpen(false)}>
-              Cancel
+              Close
             </Button>
-            <Button type="submit" disabled={pwForm.formState.isSubmitting}>
-              {pwForm.formState.isSubmitting ? 'Saving...' : 'Update password'}
-            </Button>
+            {!pwResult && (
+              <Button onClick={handleSendPasswordChangeEmail} disabled={pwSending}>
+                <Mail className="h-4 w-4" />
+                {pwSending ? 'Sending link...' : 'Send reset link to my email'}
+              </Button>
+            )}
           </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

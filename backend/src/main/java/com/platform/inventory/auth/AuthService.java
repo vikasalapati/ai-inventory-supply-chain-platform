@@ -8,6 +8,7 @@ import com.platform.inventory.auth.AuthDto.ForgotPasswordRequest;
 import com.platform.inventory.auth.AuthDto.ForgotPasswordResponse;
 import com.platform.inventory.auth.AuthDto.LoginRequest;
 import com.platform.inventory.auth.AuthDto.RegisterRequest;
+import com.platform.inventory.auth.AuthDto.RegisterResponse;
 import com.platform.inventory.auth.AuthDto.ResetPasswordRequest;
 import com.platform.inventory.auth.AuthDto.UserSummary;
 import com.platform.inventory.common.error.ApiException;
@@ -80,8 +81,11 @@ public class AuthService {
         );
     }
 
+    public record RegisterOutcome(RegisterResponse response, ResponseCookie refreshCookie) {
+    }
+
     @Transactional
-    public IssuedSession register(RegisterRequest request, String clientIp) {
+    public RegisterOutcome register(RegisterRequest request, String clientIp) {
         if (!authProperties.selfSignupEnabled()) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -100,27 +104,115 @@ public class AuthService {
             );
         }
 
-        // Least privilege: public sign-ups ALWAYS start as ANALYST (read-only).
+        String requested = (request.requestedRole() == null || request.requestedRole().isBlank())
+                ? "ANALYST"
+                : request.requestedRole().trim().toUpperCase(Locale.ROOT);
+        Set<String> allowedRoles = Set.of("ANALYST", "PROCUREMENT", "WAREHOUSE_MANAGER", "ADMIN");
+        if (!allowedRoles.contains(requested)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-role",
+                    "Invalid Role",
+                    "Selected role is not recognized."
+            );
+        }
+
         Role analystRole = roleRepository.findByName("ANALYST")
                 .orElseThrow(() -> new IllegalStateException("Missing seeded role: ANALYST"));
-        User user = userRepository.save(new User(
+        User user = new User(
                 email,
                 passwordEncoder.encode(request.password()),
                 request.fullName().trim(),
                 Set.of(analystRole)
-        ));
+        );
 
-        IssuedSession session = issueTokens(user);
+        // Elevated roles NEVER auto-activate: require existing ADMIN approval first.
+        if (!"ANALYST".equals(requested)) {
+            user.setActive(false);
+            user.setRequestedRole(requested);
+            user.setApprovalStatus("PENDING");
+            User saved = userRepository.save(user);
+            auditService.recordAs(
+                    saved.getId(),
+                    saved.getEmail(),
+                    "ROLE_APPROVAL_REQUESTED",
+                    "USER",
+                    saved.getId(),
+                    null,
+                    Map.of("requestedRole", requested, "approvalStatus", "PENDING")
+            );
+            return new RegisterOutcome(
+                    new RegisterResponse(
+                            true,
+                            "Your request for the %s role has been submitted. An existing Admin must approve your account before you can sign in.".formatted(requested),
+                            null,
+                            0,
+                            UserSummary.from(saved)
+                    ),
+                    null
+            );
+        }
+
+        User saved = userRepository.save(user);
+        IssuedSession session = issueTokens(saved);
         auditService.recordAs(
-                user.getId(),
-                user.getEmail(),
+                saved.getId(),
+                saved.getEmail(),
                 "USER_REGISTERED",
                 "USER",
-                user.getId(),
+                saved.getId(),
                 null,
                 Map.of("roles", session.response().user().roles())
         );
-        return session;
+        return new RegisterOutcome(
+                new RegisterResponse(
+                        false,
+                        "Account created successfully.",
+                        session.response().accessToken(),
+                        session.response().expiresInSeconds(),
+                        session.response().user()
+                ),
+                session.refreshCookie()
+        );
+    }
+
+    @Transactional
+    public ForgotPasswordResponse requestPasswordChangeEmail(AuthPrincipal principal, String fallbackBaseUrl) {
+        User user = userRepository.findByIdWithRoles(principal.userId())
+                .orElseThrow(() -> unauthorized("User account no longer exists."));
+        boolean emailConfigured = passwordResetEmailService.isEmailDeliveryConfigured();
+        Instant now = Instant.now();
+        passwordResetTokenRepository.invalidateAllActiveForUser(user.getId(), now);
+
+        String rawToken = generateOpaqueToken();
+        Instant expiresAt = now.plus(Duration.ofMinutes(
+                Math.max(5, authProperties.passwordResetTtlMinutes())
+        ));
+        passwordResetTokenRepository.save(
+                new PasswordResetToken(user, sha256Hex(rawToken), expiresAt)
+        );
+
+        String baseUrl = resolvePublicBaseUrl(fallbackBaseUrl);
+        String resetLink = baseUrl + "/login?resetToken="
+                + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+        passwordResetEmailService.sendResetLink(user.getEmail(), user.getFullName(), resetLink);
+
+        auditService.recordAs(
+                user.getId(),
+                user.getEmail(),
+                "PASSWORD_CHANGE_EMAIL_REQUESTED",
+                "USER",
+                user.getId(),
+                null,
+                Map.of("emailDeliveryConfigured", emailConfigured)
+        );
+
+        String message = emailConfigured
+                ? "We sent a single-use password reset link to %s. It expires in %d minutes.".formatted(
+                        user.getEmail(), Math.max(5, authProperties.passwordResetTtlMinutes()))
+                : "A password change token was generated for %s, but email delivery (RESEND_API_KEY) is not configured on this server yet.".formatted(
+                        user.getEmail());
+        return new ForgotPasswordResponse(message, emailConfigured);
     }
 
     @Transactional
@@ -272,7 +364,7 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         User user = userRepository.findByEmailWithRoles(email).orElse(null);
 
-        if (user == null || !user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             loginRateLimiter.recordFailure(clientIp);
             auditService.recordSecurityEvent(
                     user != null ? user.getId() : null,
@@ -281,9 +373,38 @@ public class AuthService {
                     "USER",
                     user != null ? user.getId() : null,
                     null,
-                    Map.of("reason", "Invalid credentials or inactive account")
+                    Map.of("reason", "Invalid credentials")
             );
             // Deliberately generic error message prevents account enumeration.
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED,
+                    "invalid-credentials",
+                    "Authentication Failed",
+                    "Invalid email or password."
+            );
+        }
+
+        // Only reveal approval status AFTER verifying the password so strangers cannot enumerate accounts.
+        if ("PENDING".equals(user.getApprovalStatus())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "account-pending-approval",
+                    "Approval Pending",
+                    "Your request for the %s role is waiting for approval from an existing Admin.".formatted(
+                            user.getRequestedRole() != null ? user.getRequestedRole() : "requested"
+                    )
+            );
+        }
+        if ("REJECTED".equals(user.getApprovalStatus())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "account-request-rejected",
+                    "Access Declined",
+                    "Your account request was declined by an administrator."
+            );
+        }
+        if (!user.isActive()) {
+            loginRateLimiter.recordFailure(clientIp);
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED,
                     "invalid-credentials",

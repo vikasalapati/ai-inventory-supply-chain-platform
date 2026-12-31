@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { KeyRound, Plus, Shield, UserCheck, UserX } from 'lucide-react';
+import { Check, Clock, KeyRound, Plus, Shield, UserCheck, UserX, X } from 'lucide-react';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import type { RoleName } from '@/api/types';
@@ -14,7 +14,15 @@ import { Modal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
 import { useAuth } from '@/features/auth/AuthContext';
 import { formatDateTime } from '@/lib/format';
-import { useCreateUser, useResetUserPassword, useRoles, useUpdateUser, useUsers } from './api';
+import {
+  useApproveUser,
+  useCreateUser,
+  useRejectUser,
+  useResetUserPassword,
+  useRoles,
+  useUpdateUser,
+  useUsers,
+} from './api';
 
 const createUserSchema = z.object({
   email: z.string().trim().email('Enter a valid email'),
@@ -42,7 +50,11 @@ export function UsersPage() {
   const rolesQuery = useRoles();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
+  const approveUser = useApproveUser();
+  const rejectUser = useRejectUser();
   const resetUserPassword = useResetUserPassword();
+
+  const pendingUsers = (usersQuery.data ?? []).filter((u) => u.approvalStatus === 'PENDING');
 
   const resetForm = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
@@ -109,6 +121,63 @@ export function UsersPage() {
         <ErrorBanner error={usersQuery.error} onRetry={() => usersQuery.refetch()} />
       )}
 
+      {pendingUsers.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/70 p-5">
+          <div className="flex items-center gap-2">
+            <Clock className="h-5 w-5 text-amber-600" />
+            <h2 className="text-sm font-semibold text-amber-900">
+              Pending Role Approval Requests ({pendingUsers.length})
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-amber-800">
+            These users requested elevated access during sign up and cannot log in until approved.
+          </p>
+          <div className="mt-4 space-y-2.5">
+            {pendingUsers.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-3 rounded-lg bg-white p-3.5 ring-1 ring-inset ring-amber-200 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {p.fullName}{' '}
+                    <Badge variant="warning">Requested: {p.requestedRole}</Badge>
+                  </p>
+                  <p className="font-mono text-xs text-slate-500">
+                    {p.email} · {formatDateTime(p.createdAt)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={approveUser.isPending || rejectUser.isPending}
+                    onClick={async () => {
+                      await approveUser.mutateAsync(p.id);
+                      showSuccess(`Approved ${p.email} as ${p.requestedRole}`);
+                    }}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={approveUser.isPending || rejectUser.isPending}
+                    onClick={async () => {
+                      await rejectUser.mutateAsync(p.id);
+                      showSuccess(`Declined request for ${p.email}`);
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <Card>
         {usersQuery.isLoading && <TableSkeleton rows={4} columns={5} />}
         {usersQuery.data && (
@@ -146,9 +215,15 @@ export function UsersPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
-                        <Badge variant={u.active ? 'success' : 'danger'}>
-                          {u.active ? 'Active' : 'Disabled'}
-                        </Badge>
+                        {u.approvalStatus === 'PENDING' ? (
+                          <Badge variant="warning">Pending ({u.requestedRole})</Badge>
+                        ) : u.approvalStatus === 'REJECTED' ? (
+                          <Badge variant="danger">Rejected</Badge>
+                        ) : (
+                          <Badge variant={u.active ? 'success' : 'danger'}>
+                            {u.active ? 'Active' : 'Disabled'}
+                          </Badge>
+                        )}
                       </td>
                       <td className="px-5 py-3.5 text-xs whitespace-nowrap text-slate-500">
                         {formatDateTime(u.createdAt)}

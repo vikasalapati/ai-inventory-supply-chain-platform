@@ -113,6 +113,52 @@ public class UserService {
     }
 
     @Transactional
+    public UserSummary approveRequest(UUID id) {
+        User user = userRepository.findByIdWithRoles(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", id));
+        if (!"PENDING".equals(user.getApprovalStatus()) || user.getRequestedRole() == null) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "no-pending-request",
+                    "No Pending Request",
+                    "This user does not have a pending role approval request."
+            );
+        }
+        UserSummary before = UserSummary.from(user);
+        String targetRole = user.getRequestedRole();
+        user.setRoles(resolveRoles(List.of(targetRole)));
+        user.setActive(true);
+        user.setRequestedRole(null);
+        user.setApprovalStatus("APPROVED");
+
+        UserSummary after = UserSummary.from(user);
+        auditService.record("ROLE_REQUEST_APPROVED", "USER", user.getId(), before, after);
+        return after;
+    }
+
+    @Transactional
+    public UserSummary rejectRequest(UUID id) {
+        User user = userRepository.findByIdWithRoles(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", id));
+        if (!"PENDING".equals(user.getApprovalStatus())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "no-pending-request",
+                    "No Pending Request",
+                    "This user does not have a pending role approval request."
+            );
+        }
+        UserSummary before = UserSummary.from(user);
+        user.setActive(false);
+        user.setApprovalStatus("REJECTED");
+        refreshTokenRepository.revokeAllActiveForUser(user.getId(), Instant.now());
+
+        UserSummary after = UserSummary.from(user);
+        auditService.record("ROLE_REQUEST_REJECTED", "USER", user.getId(), before, after);
+        return after;
+    }
+
+    @Transactional
     public void resetPassword(UUID id, String newPassword) {
         User user = userRepository.findByIdWithRoles(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));

@@ -7,9 +7,11 @@ import com.platform.inventory.auth.AuthDto.ForgotPasswordRequest;
 import com.platform.inventory.auth.AuthDto.ForgotPasswordResponse;
 import com.platform.inventory.auth.AuthDto.LoginRequest;
 import com.platform.inventory.auth.AuthDto.RegisterRequest;
+import com.platform.inventory.auth.AuthDto.RegisterResponse;
 import com.platform.inventory.auth.AuthDto.ResetPasswordRequest;
 import com.platform.inventory.auth.AuthDto.UserSummary;
 import com.platform.inventory.auth.AuthService.IssuedSession;
+import com.platform.inventory.auth.AuthService.RegisterOutcome;
 import com.platform.inventory.common.error.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,14 +49,25 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "Self-register a new ANALYST (read-only) account and sign in")
-    public ResponseEntity<AuthTokenResponse> register(
+    @Operation(summary = "Self-register (ANALYST activates immediately; elevated roles await ADMIN approval)")
+    public ResponseEntity<RegisterResponse> register(
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest httpRequest) {
-        IssuedSession session = authService.register(request, httpRequest.getRemoteAddr());
+        RegisterOutcome outcome = authService.register(request, httpRequest.getRemoteAddr());
+        if (outcome.response().pendingApproval()) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(outcome.response());
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .header(HttpHeaders.SET_COOKIE, session.refreshCookie().toString())
-                .body(session.response());
+                .header(HttpHeaders.SET_COOKIE, outcome.refreshCookie().toString())
+                .body(outcome.response());
+    }
+
+    @PostMapping("/request-password-change")
+    @Operation(summary = "Email a single-use password reset link to the currently signed-in user")
+    public ForgotPasswordResponse requestPasswordChange(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            HttpServletRequest httpRequest) {
+        return authService.requestPasswordChangeEmail(principal, buildBaseUrl(httpRequest));
     }
 
     @PostMapping("/forgot-password")

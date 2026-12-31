@@ -13,15 +13,20 @@ import {
   refreshAccessTokenSingleFlight,
   registerSessionExpiredHandler,
 } from '@/api/client';
-import type { AuthTokenResponse, RoleName, UserSummary } from '@/api/types';
+import type { AuthTokenResponse, RegisterResponse, RoleName, UserSummary } from '@/api/types';
 import { setAccessToken } from './tokenStore';
 
 interface AuthContextValue {
   user: UserSummary | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (fullName: string, email: string, password: string) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  register: (
+    fullName: string,
+    email: string,
+    password: string,
+    requestedRole: RoleName,
+  ) => Promise<RegisterResponse>;
+  clearLocalSession: () => void;
   logout: () => Promise<void>;
   hasAnyRole: (...roles: RoleName[]) => boolean;
 }
@@ -83,24 +88,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(data.user);
   }, []);
 
-  const register = useCallback(async (fullName: string, email: string, password: string) => {
-    const data = await apiRequest<AuthTokenResponse>('/api/v1/auth/register', {
-      method: 'POST',
-      body: { fullName, email, password },
-      skipAuthRefresh: true,
-    });
-    setAccessToken(data.accessToken);
-    setUser(data.user);
-  }, []);
-
-  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
-    const data = await apiRequest<AuthTokenResponse>('/api/v1/auth/change-password', {
-      method: 'POST',
-      body: { currentPassword, newPassword },
-    });
-    setAccessToken(data.accessToken);
-    setUser(data.user);
-  }, []);
+  const register = useCallback(
+    async (fullName: string, email: string, password: string, requestedRole: RoleName) => {
+      const data = await apiRequest<RegisterResponse>('/api/v1/auth/register', {
+        method: 'POST',
+        body: { fullName, email, password, requestedRole },
+        skipAuthRefresh: true,
+      });
+      if (!data.pendingApproval && data.accessToken) {
+        setAccessToken(data.accessToken);
+        setUser(data.user);
+      }
+      return data;
+    },
+    [],
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -119,8 +121,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, isLoading, login, register, changePassword, logout, hasAnyRole }),
-    [user, isLoading, login, register, changePassword, logout, hasAnyRole],
+    () => ({ user, isLoading, login, register, clearLocalSession: clearSession, logout, hasAnyRole }),
+    [user, isLoading, login, register, clearSession, logout, hasAnyRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

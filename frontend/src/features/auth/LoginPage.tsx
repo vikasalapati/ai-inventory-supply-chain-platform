@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Boxes, CheckCircle2, KeyRound, Lock, Mail, ShieldCheck, UserPlus } from 'lucide-react';
+import { ArrowLeft, Boxes, CheckCircle2, Clock, KeyRound, Lock, Mail, ShieldCheck, UserPlus } from 'lucide-react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { apiRequest } from '@/api/client';
-import type { AuthConfigResponse, ForgotPasswordResponse } from '@/api/types';
+import type { AuthConfigResponse, ForgotPasswordResponse, RoleName } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -22,6 +22,7 @@ const registerSchema = z
   .object({
     fullName: z.string().trim().min(1, 'Full name is required').max(160),
     email: z.string().trim().email('Enter a valid email address').max(160),
+    requestedRole: z.enum(['ANALYST', 'PROCUREMENT', 'WAREHOUSE_MANAGER', 'ADMIN']),
     password: z.string().min(10, 'Password must be at least 10 characters').max(100),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
   })
@@ -57,7 +58,7 @@ const DEV_ACCOUNTS = [
 ];
 
 export function LoginPage() {
-  const { user, isLoading, login, register: registerAccount } = useAuth();
+  const { user, isLoading, login, register: registerAccount, clearLocalSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,6 +68,7 @@ export function LoginPage() {
   const [selfSignupEnabled, setSelfSignupEnabled] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [forgotResult, setForgotResult] = useState<ForgotPasswordResponse | null>(null);
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/';
@@ -98,8 +100,15 @@ export function LoginPage() {
 
   const registerForm = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' },
+    defaultValues: {
+      fullName: '',
+      email: '',
+      requestedRole: 'ANALYST',
+      password: '',
+      confirmPassword: '',
+    },
   });
+  const selectedRole = registerForm.watch('requestedRole');
 
   const forgotForm = useForm<ForgotFormValues>({
     resolver: zodResolver(forgotSchema),
@@ -111,13 +120,15 @@ export function LoginPage() {
     defaultValues: { newPassword: '', confirmPassword: '' },
   });
 
-  if (!isLoading && user) {
+  // Allow /login?resetToken=... even when the user is currently logged in (from Change Password email).
+  if (!isLoading && user && !resetToken) {
     return <Navigate to={from} replace />;
   }
 
   function switchMode(next: AuthMode) {
     setError(null);
     setSuccessMessage(null);
+    setPendingMessage(null);
     setForgotResult(null);
     if (next !== 'reset' && resetToken) {
       setSearchParams({});
@@ -138,8 +149,19 @@ export function LoginPage() {
 
   async function onRegisterSubmit(values: RegisterFormValues) {
     setError(null);
+    setPendingMessage(null);
     try {
-      await registerAccount(values.fullName, values.email, values.password);
+      const result = await registerAccount(
+        values.fullName,
+        values.email,
+        values.password,
+        values.requestedRole as RoleName,
+      );
+      if (result.pendingApproval) {
+        setPendingMessage(result.message);
+        registerForm.reset();
+        return;
+      }
       navigate(from, { replace: true });
     } catch (err) {
       setError(err);
@@ -169,10 +191,11 @@ export function LoginPage() {
         body: { token: resetToken, newPassword: values.newPassword },
         skipAuthRefresh: true,
       });
+      clearLocalSession();
       setSearchParams({});
       resetForm.reset();
       setMode('login');
-      setSuccessMessage('Password updated! You can now sign in with your new password.');
+      setSuccessMessage('Password updated! All previous sessions were signed out—please sign in with your new password.');
     } catch (err) {
       setError(err);
     }
@@ -189,7 +212,7 @@ export function LoginPage() {
 
   const subtitle =
     mode === 'register'
-      ? 'New accounts start with read-only ANALYST access.'
+      ? 'Select your role. Elevated roles require approval from an existing Admin.'
       : mode === 'forgot'
         ? 'Enter your email to request a single-use reset link.'
         : mode === 'reset'
@@ -289,99 +312,156 @@ export function LoginPage() {
 
           {mode === 'register' && (
             <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-4">
-              <div>
-                <label htmlFor="reg-name" className="mb-1 block text-sm font-medium text-slate-700">
-                  Full name
-                </label>
-                <input
-                  id="reg-name"
-                  type="text"
-                  autoComplete="name"
-                  {...registerForm.register('fullName')}
-                  placeholder="Alex Patel"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                />
-                {registerForm.formState.errors.fullName && (
-                  <p className="mt-1 text-xs text-rose-600">
-                    {registerForm.formState.errors.fullName.message}
+              {pendingMessage ? (
+                <div className="space-y-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
+                  <div className="flex items-start gap-2.5">
+                    <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <div>
+                      <p className="font-semibold">Approval Request Submitted</p>
+                      <p className="mt-1 text-xs leading-relaxed">{pendingMessage}</p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => switchMode('login')}
+                    className="w-full"
+                  >
+                    Back to sign in
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label htmlFor="reg-name" className="mb-1 block text-sm font-medium text-slate-700">
+                      Full name
+                    </label>
+                    <input
+                      id="reg-name"
+                      type="text"
+                      autoComplete="name"
+                      {...registerForm.register('fullName')}
+                      placeholder="Alex Patel"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    />
+                    {registerForm.formState.errors.fullName && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {registerForm.formState.errors.fullName.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-email" className="mb-1 block text-sm font-medium text-slate-700">
+                      Email address
+                    </label>
+                    <input
+                      id="reg-email"
+                      type="email"
+                      autoComplete="email"
+                      {...registerForm.register('email')}
+                      placeholder="you@example.com"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    />
+                    {registerForm.formState.errors.email && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {registerForm.formState.errors.email.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-role" className="mb-1 block text-sm font-medium text-slate-700">
+                      Requested role
+                    </label>
+                    <select
+                      id="reg-role"
+                      {...registerForm.register('requestedRole')}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    >
+                      <option value="ANALYST">ANALYST — Read-only (instant access)</option>
+                      <option value="PROCUREMENT">PROCUREMENT — Catalog, suppliers &amp; POs (admin approval)</option>
+                      <option value="WAREHOUSE_MANAGER">WAREHOUSE_MANAGER — Stock &amp; receiving (admin approval)</option>
+                      <option value="ADMIN">ADMIN — Full access &amp; approvals (admin approval)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-password" className="mb-1 block text-sm font-medium text-slate-700">
+                      Password (min 10 characters)
+                    </label>
+                    <input
+                      id="reg-password"
+                      type="password"
+                      autoComplete="new-password"
+                      {...registerForm.register('password')}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    />
+                    {registerForm.formState.errors.password && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {registerForm.formState.errors.password.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-confirm" className="mb-1 block text-sm font-medium text-slate-700">
+                      Confirm password
+                    </label>
+                    <input
+                      id="reg-confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      {...registerForm.register('confirmPassword')}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    />
+                    {registerForm.formState.errors.confirmPassword && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {registerForm.formState.errors.confirmPassword.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <p
+                    className={
+                      selectedRole === 'ANALYST'
+                        ? 'rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 ring-1 ring-inset ring-emerald-200'
+                        : 'rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-inset ring-amber-200'
+                    }
+                  >
+                    {selectedRole === 'ANALYST' ? (
+                      <>
+                        <strong>Instant access:</strong> your read-only <strong>ANALYST</strong>{' '}
+                        account activates immediately.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Admin approval required:</strong> your account stays inactive until
+                        an existing Admin approves your <strong>{selectedRole}</strong> request in{' '}
+                        <strong>Users &amp; Roles</strong>.
+                      </>
+                    )}
                   </p>
-                )}
-              </div>
 
-              <div>
-                <label htmlFor="reg-email" className="mb-1 block text-sm font-medium text-slate-700">
-                  Email address
-                </label>
-                <input
-                  id="reg-email"
-                  type="email"
-                  autoComplete="email"
-                  {...registerForm.register('email')}
-                  placeholder="you@example.com"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                />
-                {registerForm.formState.errors.email && (
-                  <p className="mt-1 text-xs text-rose-600">
-                    {registerForm.formState.errors.email.message}
-                  </p>
-                )}
-              </div>
+                  <Button type="submit" disabled={registerForm.formState.isSubmitting} className="w-full">
+                    <UserPlus className="h-4 w-4" />
+                    {registerForm.formState.isSubmitting
+                      ? 'Submitting...'
+                      : selectedRole === 'ANALYST'
+                        ? 'Create account'
+                        : 'Request account approval'}
+                  </Button>
 
-              <div>
-                <label htmlFor="reg-password" className="mb-1 block text-sm font-medium text-slate-700">
-                  Password (min 10 characters)
-                </label>
-                <input
-                  id="reg-password"
-                  type="password"
-                  autoComplete="new-password"
-                  {...registerForm.register('password')}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                />
-                {registerForm.formState.errors.password && (
-                  <p className="mt-1 text-xs text-rose-600">
-                    {registerForm.formState.errors.password.message}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="reg-confirm" className="mb-1 block text-sm font-medium text-slate-700">
-                  Confirm password
-                </label>
-                <input
-                  id="reg-confirm"
-                  type="password"
-                  autoComplete="new-password"
-                  {...registerForm.register('confirmPassword')}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                />
-                {registerForm.formState.errors.confirmPassword && (
-                  <p className="mt-1 text-xs text-rose-600">
-                    {registerForm.formState.errors.confirmPassword.message}
-                  </p>
-                )}
-              </div>
-
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-inset ring-slate-200">
-                For security, self-signup always creates a read-only{' '}
-                <strong className="font-semibold">ANALYST</strong> account. An Admin can upgrade
-                your role later under <strong>Users &amp; Roles</strong>.
-              </p>
-
-              <Button type="submit" disabled={registerForm.formState.isSubmitting} className="w-full">
-                <UserPlus className="h-4 w-4" />
-                {registerForm.formState.isSubmitting ? 'Creating account...' : 'Create account'}
-              </Button>
-
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to sign in
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Back to sign in
+                  </button>
+                </>
+              )}
             </form>
           )}
 

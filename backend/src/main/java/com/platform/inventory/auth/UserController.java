@@ -67,6 +67,18 @@ public class UserController {
         return userService.updateUser(id, request, actor);
     }
 
+    @PostMapping("/{id}/approve")
+    @Operation(summary = "Approve a pending self-signup role request and activate the account")
+    public UserSummary approveUser(@PathVariable UUID id) {
+        return userService.approveRequest(id);
+    }
+
+    @PostMapping("/{id}/reject")
+    @Operation(summary = "Reject a pending self-signup role request")
+    public UserSummary rejectUser(@PathVariable UUID id) {
+        return userService.rejectRequest(id);
+    }
+
     @PostMapping("/{id}/reset-password")
     @Operation(summary = "Admin password reset (revokes all active sessions for the user)")
     public ResponseEntity<Void> resetPassword(

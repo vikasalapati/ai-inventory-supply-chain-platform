@@ -31,7 +31,9 @@ public final class AuthDto {
 
     /**
      * Public self-registration request.
-     * SECURITY RULE: Never accept a 'roles' field here — backend always assigns ANALYST.
+     * SECURITY RULE: Elevated requested roles NEVER auto-activate.
+     * Only ANALYST activates immediately; ADMIN, WAREHOUSE_MANAGER, and PROCUREMENT
+     * create an inactive PENDING account awaiting existing ADMIN approval.
      */
     public record RegisterRequest(
             @NotBlank(message = "Full name is required")
@@ -45,7 +47,19 @@ public final class AuthDto {
 
             @NotBlank(message = "Password is required")
             @Size(min = 10, max = 100, message = "Password must be at least 10 characters")
-            String password
+            String password,
+
+            @Size(max = 40)
+            String requestedRole
+    ) {
+    }
+
+    public record RegisterResponse(
+            boolean pendingApproval,
+            String message,
+            String accessToken,
+            long expiresInSeconds,
+            UserSummary user
     ) {
     }
 
@@ -95,6 +109,8 @@ public final class AuthDto {
             String fullName,
             boolean active,
             List<String> roles,
+            String requestedRole,
+            String approvalStatus,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -109,6 +125,8 @@ public final class AuthDto {
                     user.getFullName(),
                     user.isActive(),
                     roleNames,
+                    user.getRequestedRole(),
+                    user.getApprovalStatus(),
                     user.getCreatedAt(),
                     user.getUpdatedAt()
             );
