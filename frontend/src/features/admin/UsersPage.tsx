@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Shield, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Plus, Shield, UserCheck, UserX } from 'lucide-react';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import type { RoleName } from '@/api/types';
@@ -14,7 +14,7 @@ import { Modal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
 import { useAuth } from '@/features/auth/AuthContext';
 import { formatDateTime } from '@/lib/format';
-import { useCreateUser, useRoles, useUpdateUser, useUsers } from './api';
+import { useCreateUser, useResetUserPassword, useRoles, useUpdateUser, useUsers } from './api';
 
 const createUserSchema = z.object({
   email: z.string().trim().email('Enter a valid email'),
@@ -23,18 +23,31 @@ const createUserSchema = z.object({
   role: z.enum(['ADMIN', 'WAREHOUSE_MANAGER', 'PROCUREMENT', 'ANALYST']),
 });
 
+const resetPasswordSchema = z.object({
+  newPassword: z.string().min(10, 'Minimum 10 characters').max(100),
+});
+
 type CreateUserFormValues = z.infer<typeof createUserSchema>;
+type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
   const { showSuccess } = useToast();
   const [modalOpen, setModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const [resetTarget, setResetTarget] = useState<{ id: string; email: string } | null>(null);
+  const [resetError, setResetError] = useState<unknown>(null);
 
   const usersQuery = useUsers();
   const rolesQuery = useRoles();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
+  const resetUserPassword = useResetUserPassword();
+
+  const resetForm = useForm<ResetPasswordFormValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { newPassword: '' },
+  });
 
   const {
     register,
@@ -159,6 +172,19 @@ export function UsersPage() {
                           ))}
                         </select>
 
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setResetError(null);
+                            resetForm.reset({ newPassword: '' });
+                            setResetTarget({ id: u.id, email: u.email });
+                          }}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Reset PW
+                        </Button>
+
                         {!isSelf && (
                           <Button
                             variant="ghost"
@@ -250,6 +276,59 @@ export function UsersPage() {
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               Create User
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(resetTarget)}
+        title={`Reset Password`}
+        description={resetTarget ? `Set a new password for ${resetTarget.email} and revoke their active sessions.` : undefined}
+        onClose={() => setResetTarget(null)}
+      >
+        <form
+          onSubmit={resetForm.handleSubmit(async (values) => {
+            if (!resetTarget) return;
+            setResetError(null);
+            try {
+              await resetUserPassword.mutateAsync({
+                id: resetTarget.id,
+                newPassword: values.newPassword,
+              });
+              showSuccess(`Reset password for ${resetTarget.email}`);
+              setResetTarget(null);
+              resetForm.reset();
+            } catch (err) {
+              setResetError(err);
+            }
+          })}
+          className="space-y-4"
+        >
+          {Boolean(resetError) && <ErrorBanner error={resetError} />}
+          <div>
+            <label htmlFor="admin-reset-pw" className="mb-1 block text-sm font-medium text-slate-700">
+              New password (min 10 characters)
+            </label>
+            <input
+              id="admin-reset-pw"
+              type="password"
+              autoComplete="new-password"
+              {...resetForm.register('newPassword')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {resetForm.formState.errors.newPassword && (
+              <p className="mt-1 text-xs text-rose-600">
+                {resetForm.formState.errors.newPassword.message}
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setResetTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={resetForm.formState.isSubmitting}>
+              {resetForm.formState.isSubmitting ? 'Resetting...' : 'Reset Password'}
             </Button>
           </div>
         </form>

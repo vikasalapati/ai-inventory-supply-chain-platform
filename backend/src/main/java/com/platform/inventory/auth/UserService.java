@@ -112,6 +112,22 @@ public class UserService {
         return after;
     }
 
+    @Transactional
+    public void resetPassword(UUID id, String newPassword) {
+        User user = userRepository.findByIdWithRoles(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", id));
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        refreshTokenRepository.revokeAllActiveForUser(user.getId(), Instant.now());
+        // Never record the plaintext password in audit_logs.
+        auditService.record(
+                "ADMIN_PASSWORD_RESET",
+                "USER",
+                user.getId(),
+                null,
+                java.util.Map.of("action", "Password reset by admin and active sessions revoked")
+        );
+    }
+
     private Set<Role> resolveRoles(List<String> requested) {
         List<String> normalized = requested.stream()
                 .map(r -> r.trim().toUpperCase(Locale.ROOT))

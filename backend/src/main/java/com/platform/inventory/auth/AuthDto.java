@@ -23,6 +23,72 @@ public final class AuthDto {
     ) {
     }
 
+    public record AuthConfigResponse(
+            boolean selfSignupEnabled,
+            boolean emailResetEnabled
+    ) {
+    }
+
+    /**
+     * Public self-registration request.
+     * SECURITY RULE: Never accept a 'roles' field here — backend always assigns ANALYST.
+     */
+    public record RegisterRequest(
+            @NotBlank(message = "Full name is required")
+            @Size(max = 160, message = "Full name must be at most 160 characters")
+            String fullName,
+
+            @NotBlank(message = "Email is required")
+            @Email(message = "Enter a valid email address")
+            @Size(max = 160, message = "Email must be at most 160 characters")
+            String email,
+
+            @NotBlank(message = "Password is required")
+            @Size(min = 10, max = 100, message = "Password must be at least 10 characters")
+            String password
+    ) {
+    }
+
+    public record ForgotPasswordRequest(
+            @NotBlank(message = "Email is required")
+            @Email(message = "Enter a valid email address")
+            String email
+    ) {
+    }
+
+    public record ForgotPasswordResponse(
+            String message,
+            boolean emailDeliveryConfigured
+    ) {
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank(message = "Reset token is required")
+            String token,
+
+            @NotBlank(message = "New password is required")
+            @Size(min = 10, max = 100, message = "New password must be at least 10 characters")
+            String newPassword
+    ) {
+    }
+
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Current password is required")
+            String currentPassword,
+
+            @NotBlank(message = "New password is required")
+            @Size(min = 10, max = 100, message = "New password must be at least 10 characters")
+            String newPassword
+    ) {
+    }
+
+    public record AdminResetPasswordRequest(
+            @NotBlank(message = "New password is required")
+            @Size(min = 10, max = 100, message = "New password must be at least 10 characters")
+            String newPassword
+    ) {
+    }
+
     public record UserSummary(
             UUID id,
             String email,

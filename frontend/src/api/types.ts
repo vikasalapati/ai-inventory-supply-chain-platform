@@ -180,6 +180,32 @@ export interface AuthTokenResponse {
   user: UserSummary;
 }
 
+export interface AuthConfigResponse {
+  selfSignupEnabled: boolean;
+  emailResetEnabled: boolean;
+}
+
+export interface RegisterInput {
+  fullName: string;
+  email: string;
+  password: string;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+  emailDeliveryConfigured: boolean;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface RoleOption {
   id: string;
   name: RoleName;

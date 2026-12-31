@@ -1,5 +1,6 @@
 package com.platform.inventory.auth;
 
+import com.platform.inventory.auth.AuthDto.AdminResetPasswordRequest;
 import com.platform.inventory.auth.AuthDto.CreateUserRequest;
 import com.platform.inventory.auth.AuthDto.RoleResponse;
 import com.platform.inventory.auth.AuthDto.UpdateUserRequest;
@@ -64,5 +65,14 @@ public class UserController {
             @Valid @RequestBody UpdateUserRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return userService.updateUser(id, request, actor);
+    }
+
+    @PostMapping("/{id}/reset-password")
+    @Operation(summary = "Admin password reset (revokes all active sessions for the user)")
+    public ResponseEntity<Void> resetPassword(
+            @PathVariable UUID id,
+            @Valid @RequestBody AdminResetPasswordRequest request) {
+        userService.resetPassword(id, request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 }

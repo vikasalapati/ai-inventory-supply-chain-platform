@@ -10,6 +10,11 @@ public record AuthProperties(
         String cookieName,
         boolean cookieSecure,
         String csrfHeaderName,
-        String csrfHeaderValue
+        String csrfHeaderValue,
+        boolean selfSignupEnabled,
+        long passwordResetTtlMinutes,
+        String publicAppUrl,
+        String resendApiKey,
+        String emailFrom
 ) {
 }

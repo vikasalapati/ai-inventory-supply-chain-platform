@@ -82,6 +82,11 @@ app:
     cookie-secure: true
     csrf-header-name: X-Requested-With
     csrf-header-value: ChainPulse
+    self-signup-enabled: ${SELF_SIGNUP_ENABLED:false}
+    password-reset-ttl-minutes: 15
+    public-app-url: ${PUBLIC_APP_URL:}
+    resend-api-key: ${RESEND_API_KEY:}
+    email-from: ${EMAIL_FROM:ChainPulse <onboarding@resend.dev>}
 
 logging:
   pattern:

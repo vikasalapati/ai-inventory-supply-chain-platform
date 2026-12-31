@@ -1,10 +1,18 @@
 package com.platform.inventory.auth;
 
 import com.platform.inventory.audit.AuditService;
+import com.platform.inventory.auth.AuthDto.AuthConfigResponse;
 import com.platform.inventory.auth.AuthDto.AuthTokenResponse;
+import com.platform.inventory.auth.AuthDto.ChangePasswordRequest;
+import com.platform.inventory.auth.AuthDto.ForgotPasswordRequest;
+import com.platform.inventory.auth.AuthDto.ForgotPasswordResponse;
 import com.platform.inventory.auth.AuthDto.LoginRequest;
+import com.platform.inventory.auth.AuthDto.RegisterRequest;
+import com.platform.inventory.auth.AuthDto.ResetPasswordRequest;
 import com.platform.inventory.auth.AuthDto.UserSummary;
 import com.platform.inventory.common.error.ApiException;
+import com.platform.inventory.common.error.ConflictException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -15,6 +23,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -31,7 +40,10 @@ public class AuthService {
     private static final String COOKIE_PATH = "/api/v1/auth";
 
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final PasswordResetEmailService passwordResetEmailService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthProperties authProperties;
@@ -40,19 +52,215 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
+            RoleRepository roleRepository,
             RefreshTokenRepository refreshTokenRepository,
+            PasswordResetTokenRepository passwordResetTokenRepository,
+            PasswordResetEmailService passwordResetEmailService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             AuthProperties authProperties,
             AuditService auditService,
             LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.passwordResetEmailService = passwordResetEmailService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authProperties = authProperties;
         this.auditService = auditService;
         this.loginRateLimiter = loginRateLimiter;
+    }
+
+    public AuthConfigResponse getPublicConfig() {
+        return new AuthConfigResponse(
+                authProperties.selfSignupEnabled(),
+                passwordResetEmailService.isEmailDeliveryConfigured()
+        );
+    }
+
+    @Transactional
+    public IssuedSession register(RegisterRequest request, String clientIp) {
+        if (!authProperties.selfSignupEnabled()) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "self-signup-disabled",
+                    "Registration Disabled",
+                    "Self-service sign up is disabled. Ask an administrator to create your account."
+            );
+        }
+        loginRateLimiter.checkAllowed(clientIp);
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ConflictException(
+                    "email-already-exists",
+                    "Email Already Registered",
+                    "An account with this email already exists. Please sign in or reset your password."
+            );
+        }
+
+        // Least privilege: public sign-ups ALWAYS start as ANALYST (read-only).
+        Role analystRole = roleRepository.findByName("ANALYST")
+                .orElseThrow(() -> new IllegalStateException("Missing seeded role: ANALYST"));
+        User user = userRepository.save(new User(
+                email,
+                passwordEncoder.encode(request.password()),
+                request.fullName().trim(),
+                Set.of(analystRole)
+        ));
+
+        IssuedSession session = issueTokens(user);
+        auditService.recordAs(
+                user.getId(),
+                user.getEmail(),
+                "USER_REGISTERED",
+                "USER",
+                user.getId(),
+                null,
+                Map.of("roles", session.response().user().roles())
+        );
+        return session;
+    }
+
+    @Transactional
+    public ForgotPasswordResponse requestPasswordReset(
+            ForgotPasswordRequest request,
+            String clientIp,
+            String fallbackBaseUrl) {
+        loginRateLimiter.checkAllowed(clientIp);
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        boolean emailConfigured = passwordResetEmailService.isEmailDeliveryConfigured();
+
+        userRepository.findByEmailWithRoles(email)
+                .filter(User::isActive)
+                .ifPresent(user -> {
+                    Instant now = Instant.now();
+                    // Invalidate any previous unused tokens so only the latest link works.
+                    passwordResetTokenRepository.invalidateAllActiveForUser(user.getId(), now);
+
+                    String rawToken = generateOpaqueToken();
+                    Instant expiresAt = now.plus(Duration.ofMinutes(
+                            Math.max(5, authProperties.passwordResetTtlMinutes())
+                    ));
+                    passwordResetTokenRepository.save(
+                            new PasswordResetToken(user, sha256Hex(rawToken), expiresAt)
+                    );
+
+                    String baseUrl = resolvePublicBaseUrl(fallbackBaseUrl);
+                    String resetLink = baseUrl + "/login?resetToken="
+                            + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+                    passwordResetEmailService.sendResetLink(user.getEmail(), user.getFullName(), resetLink);
+
+                    auditService.recordAs(
+                            user.getId(),
+                            user.getEmail(),
+                            "PASSWORD_RESET_REQUESTED",
+                            "USER",
+                            user.getId(),
+                            null,
+                            Map.of("emailDeliveryConfigured", emailConfigured)
+                    );
+                });
+
+        // Always return the same generic message to prevent email enumeration.
+        String message = emailConfigured
+                ? "If an active account exists for that email, a password reset link has been sent."
+                : "If an active account exists for that email, a reset token was generated. Email delivery is not configured yet—ask an Admin to reset your password or add RESEND_API_KEY.";
+        return new ForgotPasswordResponse(message, emailConfigured);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public void resetPassword(ResetPasswordRequest request, String clientIp) {
+        loginRateLimiter.checkAllowed(clientIp);
+        String hash = sha256Hex(request.token().trim());
+        PasswordResetToken stored = passwordResetTokenRepository.findByTokenHashWithUser(hash)
+                .orElse(null);
+        Instant now = Instant.now();
+
+        if (stored == null || stored.isUsed() || stored.isExpired(now) || !stored.getUser().isActive()) {
+            loginRateLimiter.recordFailure(clientIp);
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-reset-token",
+                    "Invalid or Expired Reset Link",
+                    "This password reset link is invalid, expired, or has already been used."
+            );
+        }
+
+        User user = stored.getUser();
+        stored.markUsed(now);
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // Kill all existing sessions immediately after a password reset.
+        refreshTokenRepository.revokeAllActiveForUser(user.getId(), now);
+        loginRateLimiter.clear(clientIp);
+
+        auditService.recordAs(
+                user.getId(),
+                user.getEmail(),
+                "PASSWORD_RESET_COMPLETED",
+                "USER",
+                user.getId(),
+                null,
+                Map.of("action", "Password updated and all active sessions revoked")
+        );
+    }
+
+    @Transactional
+    public IssuedSession changePassword(AuthPrincipal principal, ChangePasswordRequest request) {
+        User user = userRepository.findByIdWithRoles(principal.userId())
+                .orElseThrow(() -> unauthorized("User account no longer exists."));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            auditService.recordSecurityEvent(
+                    user.getId(),
+                    user.getEmail(),
+                    "PASSWORD_CHANGE_FAILED",
+                    "USER",
+                    user.getId(),
+                    null,
+                    Map.of("reason", "Current password mismatch")
+            );
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED,
+                    "invalid-current-password",
+                    "Incorrect Password",
+                    "Your current password is incorrect."
+            );
+        }
+        if (request.currentPassword().equals(request.newPassword())) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "same-password",
+                    "Choose a Different Password",
+                    "Your new password must be different from your current password."
+            );
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // Revoke all old refresh tokens (other devices) and issue a fresh session for this browser.
+        refreshTokenRepository.revokeAllActiveForUser(user.getId(), Instant.now());
+        IssuedSession session = issueTokens(user);
+        auditService.recordAs(
+                user.getId(),
+                user.getEmail(),
+                "PASSWORD_CHANGED",
+                "USER",
+                user.getId(),
+                null,
+                Map.of("action", "Password changed and previous sessions revoked")
+        );
+        return session;
+    }
+
+    private String resolvePublicBaseUrl(String fallbackBaseUrl) {
+        String configured = authProperties.publicAppUrl();
+        if (configured != null && !configured.isBlank()) {
+            return configured.trim().replaceAll("/+$", "");
+        }
+        if (fallbackBaseUrl != null && !fallbackBaseUrl.isBlank()) {
+            return fallbackBaseUrl.replaceAll("/+$", "");
+        }
+        return "http://localhost:5173";
     }
 
     public record IssuedSession(AuthTokenResponse response, ResponseCookie refreshCookie) {

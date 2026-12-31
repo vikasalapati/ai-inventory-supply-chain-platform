@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { z } from 'zod';
 import {
   BellRing,
   Boxes,
   BrainCircuit,
   Building2,
   FileText,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,8 +22,24 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
+import { ErrorBanner } from '@/components/ErrorBanner';
+import { Modal } from '@/components/Modal';
+import { useToast } from '@/components/Toast';
 import { useAuth } from '@/features/auth/AuthContext';
 import { cn } from '@/lib/format';
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: z.string().min(10, 'New password must be at least 10 characters').max(100),
+    confirmPassword: z.string().min(1, 'Please confirm your new password'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+
+type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -40,13 +60,33 @@ const adminItems = [
 
 export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, hasAnyRole, logout } = useAuth();
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [pwError, setPwError] = useState<unknown>(null);
+  const { user, hasAnyRole, logout, changePassword } = useAuth();
+  const { showSuccess } = useToast();
   const navigate = useNavigate();
   const isAdmin = hasAnyRole('ADMIN');
+
+  const pwForm = useForm<ChangePasswordValues>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
+  });
 
   async function handleLogout() {
     await logout();
     navigate('/login', { replace: true });
+  }
+
+  async function handleChangePassword(values: ChangePasswordValues) {
+    setPwError(null);
+    try {
+      await changePassword(values.currentPassword, values.newPassword);
+      showSuccess('Password updated and other active sessions revoked.');
+      setPwModalOpen(false);
+      pwForm.reset();
+    } catch (err) {
+      setPwError(err);
+    }
   }
 
   const sidebarContent = (
@@ -125,10 +165,26 @@ export function Layout() {
             </div>
           </div>
         )}
-        <Button variant="secondary" size="sm" onClick={handleLogout} className="w-full">
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out
-        </Button>
+        <div className="space-y-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setPwError(null);
+              pwForm.reset();
+              setMobileOpen(false);
+              setPwModalOpen(true);
+            }}
+            className="w-full justify-center border border-slate-200"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Change password
+          </Button>
+          <Button variant="secondary" size="sm" onClick={handleLogout} className="w-full">
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -185,6 +241,76 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <Modal
+        open={pwModalOpen}
+        title="Change Password"
+        description="Updates your password and revokes sessions on all other devices."
+        onClose={() => setPwModalOpen(false)}
+      >
+        <form onSubmit={pwForm.handleSubmit(handleChangePassword)} className="space-y-4">
+          {Boolean(pwError) && <ErrorBanner error={pwError} />}
+          <div>
+            <label htmlFor="cp-current" className="mb-1 block text-sm font-medium text-slate-700">
+              Current password
+            </label>
+            <input
+              id="cp-current"
+              type="password"
+              autoComplete="current-password"
+              {...pwForm.register('currentPassword')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {pwForm.formState.errors.currentPassword && (
+              <p className="mt-1 text-xs text-rose-600">
+                {pwForm.formState.errors.currentPassword.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="cp-new" className="mb-1 block text-sm font-medium text-slate-700">
+              New password (min 10 characters)
+            </label>
+            <input
+              id="cp-new"
+              type="password"
+              autoComplete="new-password"
+              {...pwForm.register('newPassword')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {pwForm.formState.errors.newPassword && (
+              <p className="mt-1 text-xs text-rose-600">
+                {pwForm.formState.errors.newPassword.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="cp-confirm" className="mb-1 block text-sm font-medium text-slate-700">
+              Confirm new password
+            </label>
+            <input
+              id="cp-confirm"
+              type="password"
+              autoComplete="new-password"
+              {...pwForm.register('confirmPassword')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {pwForm.formState.errors.confirmPassword && (
+              <p className="mt-1 text-xs text-rose-600">
+                {pwForm.formState.errors.confirmPassword.message}
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setPwModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pwForm.formState.isSubmitting}>
+              {pwForm.formState.isSubmitting ? 'Saving...' : 'Update password'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -47,6 +47,20 @@ export function useUpdateUser() {
   });
 }
 
+export function useResetUserPassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
+      apiRequest<void>(`/api/v1/users/${id}/reset-password`, {
+        method: 'POST',
+        body: { newPassword },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+  });
+}
+
 export function useAuditLogs(params: {
   entityType?: string;
   action?: string;

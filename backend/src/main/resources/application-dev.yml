@@ -19,6 +19,8 @@ app:
   auth:
     cookie-secure: false
     dev-seed-password: ${DEV_SEED_PASSWORD:ChainPulseDev#2026}
+    self-signup-enabled: true
+    public-app-url: http://localhost:5173
   cors:
     allowed-origins:
       - http://localhost:5173

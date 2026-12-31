@@ -1,7 +1,13 @@
 package com.platform.inventory.auth;
 
+import com.platform.inventory.auth.AuthDto.AuthConfigResponse;
 import com.platform.inventory.auth.AuthDto.AuthTokenResponse;
+import com.platform.inventory.auth.AuthDto.ChangePasswordRequest;
+import com.platform.inventory.auth.AuthDto.ForgotPasswordRequest;
+import com.platform.inventory.auth.AuthDto.ForgotPasswordResponse;
 import com.platform.inventory.auth.AuthDto.LoginRequest;
+import com.platform.inventory.auth.AuthDto.RegisterRequest;
+import com.platform.inventory.auth.AuthDto.ResetPasswordRequest;
 import com.platform.inventory.auth.AuthDto.UserSummary;
 import com.platform.inventory.auth.AuthService.IssuedSession;
 import com.platform.inventory.common.error.ApiException;
@@ -32,6 +38,52 @@ public class AuthController {
     public AuthController(AuthService authService, AuthProperties authProperties) {
         this.authService = authService;
         this.authProperties = authProperties;
+    }
+
+    @GetMapping("/config")
+    @Operation(summary = "Expose non-sensitive public authentication capabilities")
+    public AuthConfigResponse config() {
+        return authService.getPublicConfig();
+    }
+
+    @PostMapping("/register")
+    @Operation(summary = "Self-register a new ANALYST (read-only) account and sign in")
+    public ResponseEntity<AuthTokenResponse> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest httpRequest) {
+        IssuedSession session = authService.register(request, httpRequest.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, session.refreshCookie().toString())
+                .body(session.response());
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Request a single-use password reset link")
+    public ForgotPasswordResponse forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        String baseUrl = buildBaseUrl(httpRequest);
+        return authService.requestPasswordReset(request, httpRequest.getRemoteAddr(), baseUrl);
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Reset password using a single-use token and revoke all sessions")
+    public ResponseEntity<Void> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        authService.resetPassword(request, httpRequest.getRemoteAddr());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/change-password")
+    @Operation(summary = "Change password for the currently signed-in user")
+    public ResponseEntity<AuthTokenResponse> changePassword(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        IssuedSession session = authService.changePassword(principal, request);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, session.refreshCookie().toString())
+                .body(session.response());
     }
 
     @PostMapping("/login")
@@ -89,6 +141,15 @@ public class AuthController {
                     "Missing or invalid request verification header."
             );
         }
+    }
+
+    private String buildBaseUrl(HttpServletRequest request) {
+        int port = request.getServerPort();
+        boolean standard = ("http".equalsIgnoreCase(request.getScheme()) && port == 80)
+                || ("https".equalsIgnoreCase(request.getScheme()) && port == 443);
+        return standard
+                ? request.getScheme() + "://" + request.getServerName()
+                : request.getScheme() + "://" + request.getServerName() + ":" + port;
     }
 
     private String readCookie(HttpServletRequest request, String name) {

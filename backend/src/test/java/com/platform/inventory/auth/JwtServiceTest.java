@@ -14,7 +14,20 @@ class JwtServiceTest {
     private static final String VALID_SECRET = "test-secret-key-that-is-well-over-32-bytes-long-123456";
 
     private AuthProperties props(String secret, long ttlMinutes) {
-        return new AuthProperties(secret, ttlMinutes, 7, "chainpulse_refresh", false, "X-Requested-With", "ChainPulse");
+        return new AuthProperties(
+                secret,
+                ttlMinutes,
+                7,
+                "chainpulse_refresh",
+                false,
+                "X-Requested-With",
+                "ChainPulse",
+                true,
+                15,
+                "http://localhost:5173",
+                "",
+                "ChainPulse <onboarding@resend.dev>"
+        );
     }
 
     private User sampleUser(UUID id) throws Exception {

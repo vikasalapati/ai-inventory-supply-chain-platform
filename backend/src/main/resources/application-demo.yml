@@ -3,3 +3,7 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev-seed
+
+app:
+  auth:
+    self-signup-enabled: ${SELF_SIGNUP_ENABLED:true}
