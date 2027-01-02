@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build JAR using JDK 21 + Maven Wrapper (cached dependencies layer)
 # ==============================================================================
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /build
 
 COPY mvnw pom.xml ./
@@ -14,7 +14,7 @@ RUN ./mvnw -B -DskipTests -q package
 # ==============================================================================
 # Stage 2: Minimal JRE 21 runtime (no Maven, no compiler, non-root user)
 # ==============================================================================
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 
 RUN apk upgrade --no-cache && addgroup -S appgroup && adduser -S appuser -G appgroup
